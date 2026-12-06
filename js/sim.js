@@ -152,6 +152,7 @@
   G.xpGerek = L => Math.round(400 * Math.pow(L, 2.8));
   G.subedekiAraclar = (s, il) => s.arac.filter(a => a.yer.t === 's' && a.yer.il === il);
   G.hattakiAraclar = (s, id) => s.arac.filter(a => a.yer.t === 'h' && a.yer.id === id);
+  G.garajdakiler = s => s.arac.filter(a => a.yer.t === 'g');
   G.subeAracSiniri = b => G.SUBE_ARAC_SINIRI[b.seviye];
   G.aracDeger = a => G.ARAC[a.tip].fiyat * 0.85 * Math.pow(0.997, a.yas) * (0.5 + a.durum / 200);
   G.bakimMaliyet = a => Math.round(G.ARAC[a.tip].fiyat * 0.0015 * (100 - a.durum));
@@ -195,9 +196,9 @@
     return clamp(0.9 - bek / kap, 0.02, 1);
   }
   G.kabulOrani = kabulOrani;
-  function soforCarpan(s, a) {
+  function soforCarpan(s, a, pm) {
     if (!a.sofor) return 0;
-    const p = s.per.find(x => x.id === a.sofor);
+    const p = pm ? pm.get(a.sofor) : s.per.find(x => x.id === a.sofor);
     if (!p) return 0;
     let f = 0.8 + (p.hiz - 50) / 250;
     if (p.ozellik === 'hizli') f += 0.1;
@@ -207,26 +208,28 @@
   function aracCalisir(a) { return a.ariza <= 0; }
   function durumCarpan(a) { return a.durum < 30 ? 0.6 : a.durum < 50 ? 0.85 : 1; }
 
-  G.subeKapasite = function (s, il) { // günlük yerel dağıtım kapasitesi
+  G.subeKapasite = function (s, il, araclar, pm) { // günlük yerel dağıtım kapasitesi
+    if (!araclar && s._on && s._on.saat === s.mutlak && s._on.kap[il] !== undefined) return s._on.kap[il];
     let k = 0;
-    for (const a of G.subedekiAraclar(s, il)) {
+    for (const a of (araclar || G.subedekiAraclar(s, il))) {
       const t = G.ARAC[a.tip]; if (!t.yerel || !aracCalisir(a)) continue;
-      k += t.kap * soforCarpan(s, a) * durumCarpan(a);
+      k += t.kap * soforCarpan(s, a, pm) * durumCarpan(a);
     }
     return k * etkiCarpan(s, 'kapasite', il);
   };
-  G.hatBilgi = function (s, h) {
+  G.hatBilgi = function (s, h, araclar, pm) {
     const km = h.km;
     let kap = 0, hiz = 80, n = 0;
-    for (const a of G.hattakiAraclar(s, h.id)) {
+    araclar = araclar || G.hattakiAraclar(s, h.id);
+    for (const a of araclar) {
       const t = G.ARAC[a.tip]; if (!t.hat || !aracCalisir(a)) continue;
-      const f = soforCarpan(s, a) * durumCarpan(a); if (!f) continue;
+      const f = soforCarpan(s, a, pm) * durumCarpan(a); if (!f) continue;
       const hz = t.hiz * etkiCarpan(s, 'hiz', h.a) * etkiCarpan(s, 'hiz', h.b);
       const tek = km / hz + 2;
       kap += t.hatKap * f / (2 * tek); hiz = hz; n++;
     }
     const merkezBonus = (s.sube[h.a] && s.sube[h.a].merkez) || (s.sube[h.b] && s.sube[h.b].merkez) ? 1.35 : 1;
-    const enHizli = G.hattakiAraclar(s, h.id).reduce((m, a) => Math.max(m, G.ARAC[a.tip].hiz || 0), 0) || 75;
+    const enHizli = araclar.reduce((m, a) => Math.max(m, G.ARAC[a.tip].hiz || 0), 0) || 75;
     return { saatlikKap: kap * merkezBonus, gunlukKap: kap * merkezBonus * 24, sure: Math.ceil(km / (enHizli * etkiCarpan(s, 'hiz', h.a)) + 2), arac: n };
   };
 
@@ -284,6 +287,15 @@
     const h = s.saat;
     const gc = G.gelirCarpan(s) * G.fiyatCarpan(s);
     const subeler = Object.keys(s.sube);
+    // Bu saat için önbellek: kişiler, şube/hat araç grupları, kapasiteler
+    const pm = new Map(s.per.map(p => [p.id, p]));
+    const sGrup = {}, hGrup = {};
+    for (const il of subeler) sGrup[il] = [];
+    for (const ht of s.hat) hGrup[ht.id] = [];
+    for (const a of s.arac) { if (a.yer.t === 's' && sGrup[a.yer.il]) sGrup[a.yer.il].push(a); else if (a.yer.t === 'h' && hGrup[a.yer.id]) hGrup[a.yer.id].push(a); }
+    const hatMap = new Map(s.hat.map(x => [x.id, x]));
+    s._on = { saat: s.mutlak, kap: {} };
+    for (const il of subeler) s._on.kap[il] = G.subeKapasite(s, il, sGrup[il], pm);
 
     // 1) Yeni gönderiler
     for (const il of subeler) {
@@ -326,7 +338,7 @@
           }
           if (kn <= 0) continue;
           const yol = s._yol[il][k.d];
-          const hat = s.hat.find(x => x.id === yol.h);
+          const hat = hatMap.get(yol.h);
           const q = yol.yon === 'ab' ? hat.qAB : hat.qBA;
           // kuyruk çok uzunsa taşerona ver
           if (s.ayar.taseron && hat._gunlukKap !== undefined && qToplam(q) > Math.max(50, hat._gunlukKap * 1.0)) {
@@ -350,7 +362,7 @@
     // 2) Hatlar
     let hatYakit = 0;
     for (const ht of s.hat) {
-      const bi = G.hatBilgi(s, ht);
+      const bi = G.hatBilgi(s, ht, hGrup[ht.id], pm);
       ht._gunlukKap = bi.gunlukKap;
       ht.yolda = ht.yolda || [];
       let tasinan = 0;
@@ -373,10 +385,10 @@
       }
       ht._sonTasinan = tasinan;
       const util = bi.saatlikKap > 0 ? clamp(tasinan / (2 * bi.saatlikKap), 0, 1) : 0;
-      for (const a of G.hattakiAraclar(s, ht.id)) {
+      for (const a of hGrup[ht.id]) {
         if (!aracCalisir(a) || !a.sofor) continue;
         const t = G.ARAC[a.tip];
-        const p = s.per.find(x => x.id === a.sofor);
+        const p = pm.get(a.sofor);
         const yk = t.yakitKm * t.hiz * Math.max(0.15, util) * (p && p.ozellik === 'tutumlu' ? 0.9 : 1) * etkiCarpan(s, 'yakit');
         hatYakit += yk; a.km += t.hiz * Math.max(0.15, util);
         a.durum = Math.max(0, a.durum - t.asinma / 24 * (0.3 + util) * (p && p.ozellik === 'tamirci' ? 0.7 : 1));
@@ -389,7 +401,7 @@
         if (yer === x.d) { if (s.sube[yer]) { bucketEkle(s.sube[yer].dagQ, x, dagAnahtar); s.sube[yer].gunGelen += x.n; } }
         else {
           const yol = s._yol[yer] && s._yol[yer][x.d];
-          const sh = yol && s.hat.find(z => z.id === yol.h);
+          const sh = yol && hatMap.get(yol.h);
           if (sh) bucketEkle(yol.yon === 'ab' ? sh.qAB : sh.qBA, x, hatAnahtar);
           else { // yol kalmadı: taşerona devret
             G.gelirEkle(s, 'partner', x.v * TASERON_PAY); s.gunluk.partner += x.n;
@@ -405,14 +417,14 @@
     const mesai = h >= G.MESAI_BAS && h < G.MESAI_BIT;
     for (const il of subeler) {
       const b = s.sube[il];
-      const kap = G.subeKapasite(s, il);
+      const kap = s._on.kap[il];
       let util = 0;
       if (mesai && kap > 0 && b.dagQ.length) {
         const saatlik = kap / MESAI_SAAT;
         b.dagQ.sort((x, y) => (x.k === 'a' ? 0 : 1) - (y.k === 'a' ? 0 : 1) || x.due - y.due);
         const alinan = kuyrukAl(b.dagQ, saatlik);
         let dikkatTop = 0, dn = 0;
-        for (const a of G.subedekiAraclar(s, il)) { const p = a.sofor && s.per.find(x => x.id === a.sofor); if (p) { dikkatTop += p.dikkat + (p.ozellik === 'dikkatli' ? 15 : 0); dn++; } }
+        for (const a of sGrup[il]) { const p = a.sofor && pm.get(a.sofor); if (p) { dikkatTop += p.dikkat + (p.ozellik === 'dikkatli' ? 15 : 0); dn++; } }
         const dikkat = dn ? dikkatTop / dn : 70;
         let tes = 0;
         for (const x of alinan) {
@@ -434,10 +446,10 @@
         gorevIlerle(s, 'teslim', tes);
       }
       // yerel araç yakıtı ve yıpranma
-      if (mesai) for (const a of G.subedekiAraclar(s, il)) {
+      if (mesai) for (const a of sGrup[il]) {
         if (!aracCalisir(a) || !a.sofor) continue;
-        const t = G.ARAC[a.tip];
-        const p = s.per.find(x => x.id === a.sofor);
+        const t = G.ARAC[a.tip]; if (!t.yerel) continue;
+        const p = pm.get(a.sofor);
         const u = Math.max(0.2, util);
         G.giderEkle(s, 'yakit', t.yakitGun / MESAI_SAAT * u * (p && p.ozellik === 'tutumlu' ? 0.9 : 1) * etkiCarpan(s, 'yakit'));
         a.km += 10 * u;
@@ -652,7 +664,7 @@
   };
   G.hatKapat = function (s, id) {
     const h = s.hat.find(x => x.id === id); if (!h) return;
-    for (const a of G.hattakiAraclar(s, id)) a.yer = { t: 's', il: h.a, park: true };
+    for (const a of G.hattakiAraclar(s, id)) a.yer = { t: 'g' }; // garajda boşta bekler
     // kuyruktakiler taşerona
     const kalan = qToplam(h.qAB) + qToplam(h.qBA) + h.yolda.reduce((t, x) => t + x.n, 0);
     const deger = [...h.qAB, ...h.qBA, ...h.yolda].reduce((t, x) => t + x.v, 0);
@@ -712,6 +724,7 @@
   G.aracTasi = function (s, id, yer) {
     const a = s.arac.find(x => x.id === id); if (!a) return 'Araç yok.';
     const t = G.ARAC[a.tip];
+    if (yer.t === 'g') { a.yer = { t: 'g' }; return null; }
     if (yer.t === 's') {
       if (!t.yerel) return `${t.ad} şehir içinde kullanılamaz.`;
       if (G.subedekiAraclar(s, yer.il).filter(x => x.id !== id).length >= G.subeAracSiniri(s.sube[yer.il])) return 'Şubede boş park yeri yok.';
@@ -787,7 +800,7 @@
     return n;
   };
   G.ustalariYerlestir = function (s) { // en hızlıları en çok iş olan şubelere
-    const yerel = s.arac.filter(a => G.ARAC[a.tip].yerel && a.yer.t === 's');
+    const yerel = s.arac.filter(a => G.ARAC[a.tip].rol === 'kurye' && a.yer.t === 's');
     const yuk = il => qToplam(s.sube[il].dagQ) / Math.max(1, G.subeKapasite(s, il));
     yerel.sort((a, b) => yuk(b.yer.il) - yuk(a.yer.il));
     const kuryeler = s.per.filter(p => p.rol === 'kurye').sort((a, b) => b.hiz - a.hiz);
@@ -1057,6 +1070,7 @@
     s.kaplama = s.kaplama || { secili: 'standart', sahip: { standart: true } };
     s.bildirim = s.bildirim || []; s.etki = s.etki || []; s.kredi = s.kredi || [];
     s.hat.forEach(h => { h.yolda = h.yolda || []; h.qAB = h.qAB || []; h.qBA = h.qBA || []; });
+    s.arac.forEach(a => { if ((a.yer.t === 's' && (!G.ARAC[a.tip].yerel || !s.sube[a.yer.il])) || (a.yer.t === 'h' && !s.hat.some(h => h.id === a.yer.id))) a.yer = { t: 'g' }; });
     if (!s.gunluk) gunlukSifirla(s);
     yonlendirmeKur(s);
     return s;

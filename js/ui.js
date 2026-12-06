@@ -9,7 +9,7 @@
   const P = G.para, N = G.sayi;
   const bugunTarih = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const ilAd = il => G.IL[il] ? G.IL[il].name : il;
-  const yerAd = (s, y) => y.t === 's' ? ilAd(y.il) + ' şubesi' : (() => { const h = s.hat.find(x => x.id === y.id); return h ? ilAd(h.a) + ' ⇄ ' + ilAd(h.b) + ' hattı' : 'Hat'; })();
+  const yerAd = (s, y) => y.t === 'g' ? 'Garajda (boşta)' : y.t === 's' ? ilAd(y.il) + ' şubesi' : (() => { const h = s.hat.find(x => x.id === y.id); return h ? ilAd(h.a) + ' ⇄ ' + ilAd(h.b) + ' hattı' : 'Hat'; })();
   const sure = ms => { const d = Math.max(0, Math.round(ms / 1000)); const sa = Math.floor(d / 3600), dk = Math.floor(d % 3600 / 60), sn = d % 60; return sa ? `${sa} sa ${dk} dk` : `${dk}:${String(sn).padStart(2, '0')}`; };
   const yuzde = x => '%' + Math.round(x * 100);
 
@@ -31,7 +31,7 @@
     document.addEventListener('click', tikla);
     document.addEventListener('change', degisti);
     document.addEventListener('input', yazildi);
-    $('#perde').addEventListener('click', () => { if (UI.sheet) sheetKapat(); });
+    $('#perde').addEventListener('click', () => { if (UI.sheet && performance.now() - (UI.sheetAcilis || 0) > 450) sheetKapat(); });
     requestAnimationFrame(dongu);
   }
 
@@ -201,7 +201,7 @@
 
   // ================== Sheet / Modal ==================
   function sheetAc(fn, opt) {
-    UI.sheet = { fn, canli: !!(opt && opt.canli) };
+    UI.sheet = { fn, canli: !!(opt && opt.canli) }; UI.sheetAcilis = performance.now();
     sheetYenile();
     $('#perde').classList.add('on'); $('#sheet').classList.add('on');
   }
@@ -212,7 +212,7 @@
     ic.innerHTML = r.html; ic.scrollTop = st;
   }
   function sheetKapat() { UI.sheet = null; $('#perde').classList.remove('on'); $('#sheet').classList.remove('on'); ekranYenile(true); }
-  function modal(html) { UI.modalAcik = true; $('#modal .kutu').innerHTML = html; $('#modal').classList.add('on'); }
+  function modal(html) { UI.modalAcilis = performance.now(); UI.modalAcik = true; $('#modal .kutu').innerHTML = html; $('#modal').classList.add('on'); }
   function modalKapat() { UI.modalAcik = false; $('#modal').classList.remove('on'); }
   let onayCoz = null;
   function onay(metin, evet, tehlike) {
@@ -276,7 +276,7 @@
           const p = svgNokta(e.clientX, e.clientY);
           let il = null; const el = document.elementFromPoint(e.clientX, e.clientY);
           if (el && el.dataset && el.dataset.il) il = el.dataset.il;
-          if (!il) { let en = 1e9; for (const i of G.ILLER) { const d = Math.hypot(i.cx - p.x, i.cy - p.y); if (d < en) { en = d; il = i.id; } } if (en > 40) il = null; }
+          if (!il) { let en = 1e9; for (const i of G.ILLER) { const d = Math.hypot(i.cx - p.x, i.cy - p.y); if (d < en) { en = d; il = i.id; } } const r = h.getBoundingClientRect(); if (en > 55 * UI.vb.w / r.width) il = null; }
           if (il) { G.Ses('tik'); ilAc(il); }
         }
         bas = null;
@@ -311,8 +311,13 @@
     const g = $('#hArac'); if (!g) return;
     let html = '';
     const renk = k => (G.KAPLAMA[k] || G.KAPLAMA.standart).renk;
+    if (!UI.anim || t - UI.anim.t > 1000) { // araç grupları saniyede bir hesaplanır
+      const hg = {}, sg = {};
+      for (const a of S.arac) { if (!a.sofor || a.ariza > 0) continue; if (a.yer.t === 'h') (hg[a.yer.id] = hg[a.yer.id] || []).push(a); else if (a.yer.t === 's') (sg[a.yer.il] = sg[a.yer.il] || []).push(a); }
+      UI.anim = { t, hg, sg };
+    }
     for (const h of S.hat) {
-      const araclar = G.hattakiAraclar(S, h.id).filter(a => a.sofor && a.ariza <= 0); if (!araclar.length) continue;
+      const araclar = UI.anim.hg[h.id] || []; if (!araclar.length) continue;
       const y = hatYol(h); const per = 5000 + h.km * 12; const n = Math.min(4, araclar.length);
       for (let i = 0; i < n; i++) {
         let u = ((t / per) + i / n) % 1; const geri = u > 0.5; u = geri ? 2 - u * 2 : u * 2;
@@ -323,7 +328,7 @@
     }
     // şehir içi araçlar şubenin etrafında döner
     for (const il in S.sube) {
-      const i = G.IL[il]; const ar = G.subedekiAraclar(S, il).filter(a => a.sofor && a.ariza <= 0).slice(0, 6);
+      const i = G.IL[il]; const ar = (UI.anim.sg[il] || []).slice(0, 6);
       ar.forEach((a, k) => { const ang = t / (2600 + k * 300) + k * 1.7; const r = 6 + (k % 3) * 2.5; html += `<circle cx="${(i.cx + Math.cos(ang) * r).toFixed(1)}" cy="${(i.cy + Math.sin(ang) * r * 0.7).toFixed(1)}" r="1.2" fill="${renk(a.kaplama)}"/>`; });
     }
     g.innerHTML = html;
@@ -415,6 +420,7 @@
     if (UI.filtre === 'bakim') liste = bakimGerek;
     else if (UI.filtre === 'sofsuz') liste = S.arac.filter(a => !a.sofor);
     else if (UI.filtre === 'hat') liste = S.arac.filter(a => a.yer.t === 'h');
+    else if (UI.filtre === 'garaj') liste = G.garajdakiler(S);
     else if (UI.filtre.startsWith('s:')) liste = S.arac.filter(a => a.yer.t === 's' && a.yer.il === UI.filtre.slice(2));
     const subeler = Object.keys(S.sube);
     return `<div class="btnler" style="margin-bottom:10px">
@@ -423,7 +429,7 @@
       </div>
       ${sofsuz ? `<div class="kart" style="border-color:#7a4a0d"><div class="ksat"><div class="kb"><b class="warn">${sofsuz} araç şoförsüz bekliyor</b><div class="kucuk">Şoförü olmayan araç çalışmaz.</div></div><button class="btn" data-a="topluIseAl">İşe al</button></div></div>` : ''}
       <div class="cipler">
-        ${[['tum', 'Tümü'], ['bakim', `Bakım (${bakimGerek.length})`], ['sofsuz', `Şoförsüz (${sofsuz})`], ['hat', 'Hatlarda']].map(([k, a]) => `<button class="cip ${UI.filtre === k ? 'on' : ''}" data-a="filtre" data-x="${k}">${a}</button>`).join('')}
+        ${[['tum', 'Tümü'], ['bakim', `Bakım (${bakimGerek.length})`], ['sofsuz', `Şoförsüz (${sofsuz})`], ['hat', 'Hatlarda']].concat(G.garajdakiler(S).length ? [['garaj', `Garajda (${G.garajdakiler(S).length})`]] : []).map(([k, a]) => `<button class="cip ${UI.filtre === k ? 'on' : ''}" data-a="filtre" data-x="${k}">${a}</button>`).join('')}
         ${subeler.length > 1 ? subeler.map(il => `<button class="cip ${UI.filtre === 's:' + il ? 'on' : ''}" data-a="filtre" data-x="s:${il}">${esc(ilAd(il))}</button>`).join('') : ''}
       </div>
       ${liste.slice(0, UI.limit).map(aracKart).join('') || '<p class="kucuk">Bu filtrede araç yok.</p>'}
@@ -448,7 +454,8 @@
     const uygunYer = [];
     if (t.yerel) Object.keys(S.sube).forEach(il => uygunYer.push({ v: 's:' + il, ad: ilAd(il) + ' şubesi' }));
     if (t.hat) S.hat.forEach(h => uygunYer.push({ v: 'h:' + h.id, ad: ilAd(h.a) + ' ⇄ ' + ilAd(h.b) }));
-    const simdiki = a.yer.t === 's' ? 's:' + a.yer.il : 'h:' + a.yer.id;
+    uygunYer.push({ v: 'g:0', ad: 'Garaja çek (çalışmaz, park yeri tutmaz)' });
+    const simdiki = a.yer.t === 'g' ? 'g:0' : a.yer.t === 's' ? 's:' + a.yer.il : 'h:' + a.yer.id;
     const bosPer = S.per.filter(x => !x.arac && x.rol === t.rol);
     const reklamBakim = !a.ariza && a.durum < 90;
     return {
@@ -923,11 +930,12 @@
   }
 
   // ================== Olay işleyiciler ==================
-  function yerCoz(v) { if (!v) return null; const [t, x] = v.split(':'); return t === 's' ? { t: 's', il: x } : { t: 'h', id: +x }; }
+  function yerCoz(v) { if (!v) return null; const [t, x] = v.split(':'); return t === 'g' ? { t: 'g' } : t === 's' ? { t: 's', il: x } : { t: 'h', id: +x }; }
   async function tikla(e) {
     const el = e.target.closest('[data-a]'); if (!el) return;
     if (el.tagName === 'A') e.preventDefault();
     if (el.classList.contains('kapali')) return;
+    if (el.closest('#modal') && performance.now() - (UI.modalAcilis || 0) < 350) return; // hayalet tıklama
     UI.dokunma = performance.now();
     const a = el.dataset.a, x = el.dataset.x;
     G.Titresim('hafif');
@@ -992,7 +1000,7 @@
       case 'hatKurAc': sheetAc(() => hatKurSheet(x || null)); UI.sheet.fn = () => hatKurSheet(); break;
       case 'hatKur': { const h = G.hatKur(S, UI.hatA, x); if (typeof h === 'string') { hata(h); break; } G.Ses('para'); toast('Hat kuruldu! Şimdi hatta bir kamyonet koy.', 'basari'); UI.haritaImza = ''; sheetAc(() => hatSheet(h.id), { canli: true }); kaydet(); break; }
       case 'hatAc': sheetAc(() => hatSheet(+x), { canli: true }); break;
-      case 'hatKapat': if (await onay('Hat kapatılsın mı? Hattaki araçlar başlangıç şubesine park edilir, sıradaki paketler taşerona devredilir.', 'Kapat', true)) { G.hatKapat(S, +x); sheetKapat(); UI.haritaImza = ''; } break;
+      case 'hatKapat': if (await onay('Hat kapatılsın mı? Hattaki araçlar garaja çekilir (oradan başka bir hatta taşıyabilirsin), sıradaki paketler taşerona devredilir.', 'Kapat', true)) { G.hatKapat(S, +x); sheetKapat(); UI.haritaImza = ''; } break;
       case 'teklifKabul': if (!hata(G.teklifKabul(S, +x))) { toast('Anlaşma imzalandı! 🤝', 'basari'); ekranYenile(true); } break;
       case 'teklifRed': G.teklifReddet(S, +x); ekranYenile(true); break;
       // Finans
