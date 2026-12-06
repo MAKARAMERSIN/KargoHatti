@@ -1,0 +1,148 @@
+/* Kargo Hattı - sabit oyun verileri */
+(function (G) {
+  'use strict';
+
+  // Oyun saati: 1x hızda 1 oyun saati = 15 saniye (1 gün = 6 dakika)
+  G.SAAT_MS = 15000;
+  G.HIZLAR = [0, 1, 2, 5];
+  G.MESAI_BAS = 8;
+  G.MESAI_BIT = 21; // dağıtım 08:00-21:00 arası
+  G.KM_BIRIM = 1.65 * 1.2; // harita birimi -> karayolu km
+  G.BASLANGIC_PARA = 1500000;
+
+  // Araç tipleri
+  // kap: günlük şehir içi dağıtım kapasitesi (paket), hatKap: sefer başına paket
+  G.ARAC = {
+    moto: { ad: 'Motokurye', ikon: '🛵', fiyat: 95000, kap: 110, yakitGun: 450, rol: 'kurye', seviye: 1, asinma: 1.1, yerel: true },
+    panelvan: { ad: 'Panelvan', ikon: '🚐', fiyat: 620000, kap: 320, yakitGun: 1600, rol: 'kurye', seviye: 1, asinma: 0.8, yerel: true },
+    kamyonet: { ad: 'Kamyonet', ikon: '🛻', fiyat: 1450000, kap: 480, yakitGun: 2400, hatKap: 600, hiz: 80, yakitKm: 9, rol: 'sofor', seviye: 2, asinma: 0.7, yerel: true, hat: true },
+    epanel: { ad: 'Elektrikli Panelvan', ikon: '🔋', fiyat: 1150000, kap: 380, yakitGun: 450, rol: 'kurye', seviye: 6, asinma: 0.5, yerel: true },
+    kamyon: { ad: 'Kamyon', ikon: '🚚', fiyat: 3900000, hatKap: 1800, hiz: 72, yakitKm: 15, rol: 'sofor', seviye: 4, asinma: 0.6, hat: true },
+    tir: { ad: 'Tır', ikon: '🚛', fiyat: 8200000, hatKap: 4200, hiz: 68, yakitKm: 21, rol: 'sofor', seviye: 7, asinma: 0.55, hat: true },
+    ucak: { ad: 'Kargo Uçağı', ikon: '✈️', fiyat: 380000000, hatKap: 30000, hiz: 650, yakitKm: 260, rol: 'pilot', seviye: 14, asinma: 0.3, hat: true, merkez: true }
+  };
+  G.ARAC_SIRA = ['moto', 'panelvan', 'kamyonet', 'epanel', 'kamyon', 'tir', 'ucak'];
+
+  G.ROL = {
+    kurye: { ad: 'Kurye', maasMin: 1300, maasMax: 2000 },
+    sofor: { ad: 'Şoför', maasMin: 2200, maasMax: 3300 },
+    pilot: { ad: 'Pilot', maasMin: 18000, maasMax: 26000 }
+  };
+
+  G.SUBE_ARAC_SINIRI = [0, 4, 8, 14, 22, 32];
+  G.SUBE_YUKSELT_KAT = [0, 0, 1, 2.2, 4.5, 9];
+
+  G.SEVIYE_ACAR = {
+    2: 'Kamyonet ve şehirler arası hatlar',
+    3: 'Kurumsal anlaşmalar, filo yöneticisi, fiyat politikası',
+    4: 'Kamyon',
+    5: 'Aktarma merkezi',
+    6: 'Elektrikli panelvan',
+    7: 'Tır',
+    10: 'İkinci el pazarında daha fazla ilan',
+    14: 'Kargo uçağı'
+  };
+
+  G.ISIM = ['Ahmet', 'Mehmet', 'Mustafa', 'Ali', 'Hüseyin', 'Hasan', 'İbrahim', 'İsmail', 'Osman', 'Yusuf', 'Murat', 'Ömer', 'Ramazan', 'Halil', 'Süleyman', 'Abdullah', 'Mahmut', 'Recep', 'Salih', 'Kemal', 'Emre', 'Burak', 'Serkan', 'Volkan', 'Kadir', 'Erkan', 'Onur', 'Cem', 'Barış', 'Tolga', 'Fatma', 'Ayşe', 'Emine', 'Hatice', 'Zeynep', 'Elif', 'Merve', 'Esra', 'Büşra', 'Derya', 'Seda', 'Gamze', 'Tuğba', 'Özlem', 'Sibel', 'Ebru', 'Hakan', 'Sinan', 'Uğur', 'Furkan', 'Enes', 'Berkay', 'Oğuz', 'Deniz', 'Cansu', 'Gizem', 'Kübra', 'Yasin', 'Taner', 'Levent'];
+  G.SOYAD = ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özkan', 'Şimşek', 'Polat', 'Erdoğan', 'Korkmaz', 'Karaca', 'Güneş', 'Tekin', 'Aksoy', 'Bulut', 'Keskin', 'Ünal', 'Kaplan', 'Bozkurt', 'Uçar', 'Sarı', 'Akın', 'Turan', 'Eren', 'Avcı', 'Ateş', 'Duman'];
+  G.OZELLIK = [
+    { id: 'hizli', ad: 'Seri', aciklama: '+%10 hız' },
+    { id: 'dikkatli', ad: 'Titiz', aciklama: 'Hassas pakette daha az hasar' },
+    { id: 'tutumlu', ad: 'Tutumlu', aciklama: '-%10 yakıt' },
+    { id: 'guleryuz', ad: 'Güler yüzlü', aciklama: 'İtibara küçük katkı' },
+    { id: 'sadik', ad: 'Sadık', aciklama: 'Memnuniyeti yavaş düşer' },
+    { id: 'tamirci', ad: 'Elinden iş gelir', aciklama: 'Araç daha yavaş yıpranır' }
+  ];
+
+  G.FIRMA = ['Trendsepet', 'HızlıAl', 'Pazaryeri34', 'KitapKurdu', 'Moda Dolabı', 'Teknoport', 'Ev&Bahçe', 'Bebek Dünyası', 'SporMarket', 'Kozmetik Kutusu', 'Petshop Anadolu', 'Eczane Lojistik', 'Yöresel Lezzetler', 'Oto Parça Merkezi', 'Ofis Tedarik', 'Oyuncakçı Dede'];
+
+  G.KAPLAMA = {
+    standart: { ad: 'Kargo Turuncusu', renk: '#ff7a1a', fiyat: 0 },
+    lacivert: { ad: 'Lacivert Gece', renk: '#3d5afe', fiyat: -1, ozel: 'Başlangıç paketiyle gelir' },
+    yesil: { ad: 'Çevreci Yeşil', renk: '#22c55e', fiyat: 60 },
+    kirmizi: { ad: 'Ateş Kırmızısı', renk: '#ef4444', fiyat: 80 },
+    mor: { ad: 'Gece Moru', renk: '#a855f7', fiyat: 100 },
+    altin: { ad: 'Altın Seri', renk: '#f5c542', fiyat: 150 },
+    patron: { ad: 'Patron Siyahı', renk: '#e5e7eb', fiyat: -1, ozel: 'Patron Kartı sahiplerine özel' }
+  };
+
+  // Şans çarkı: olasılıklar ekranda gösterilir. Toplam 100.
+  G.CARK = [
+    { id: 'para1', ad: 'Para (30 dk kazanç)', olas: 30, renk: '#f59e0b' },
+    { id: 'gem5', ad: '5 elmas', olas: 20, renk: '#38bdf8' },
+    { id: 'bakim', ad: 'Ücretsiz filo bakımı', olas: 12, renk: '#22c55e' },
+    { id: 'para2', ad: 'Büyük para (2 saat kazanç)', olas: 15, renk: '#fb923c' },
+    { id: 'gem15', ad: '15 elmas', olas: 10, renk: '#0ea5e9' },
+    { id: 'boost', ad: '15 dk 2 kat gelir', olas: 8, renk: '#a855f7' },
+    { id: 'gem50', ad: '50 elmas', olas: 4, renk: '#2563eb' },
+    { id: 'kaplama', ad: 'Nadir kaplama', olas: 1, renk: '#eab308' }
+  ];
+
+  G.GIRIS_ODUL = [
+    { gem: 3, para: 0.5 }, { gem: 5, para: 0.5 }, { gem: 5, para: 1 }, { gem: 8, para: 1 },
+    { gem: 10, para: 1.5 }, { gem: 12, para: 2 }, { gem: 30, para: 3 }
+  ]; // para: saatlik kazanç katı (en az 25.000 ₺)
+
+  // Mağaza ürünleri (fiyatlar App Store'dan okunur)
+  G.URUN = {
+    gem_s: { id: 'kh.gems.80', tip: 'tuketim', gem: 80, ad: 'Avuç dolusu elmas' },
+    gem_m: { id: 'kh.gems.500', tip: 'tuketim', gem: 500, ad: 'Kese dolusu elmas', etiket: 'Popüler' },
+    gem_l: { id: 'kh.gems.1200', tip: 'tuketim', gem: 1200, ad: 'Sandık dolusu elmas' },
+    gem_xl: { id: 'kh.gems.3000', tip: 'tuketim', gem: 3000, ad: 'Kasa dolusu elmas', etiket: 'En avantajlı' },
+    gem_xxl: { id: 'kh.gems.8000', tip: 'tuketim', gem: 8000, ad: 'Depo dolusu elmas' },
+    reklamsiz: { id: 'kh.noads', tip: 'kalici', ad: 'Reklamsız' },
+    baslangic: { id: 'kh.starter', tip: 'kalici', ad: 'Başlangıç Paketi' },
+    patron: { id: 'kh.patron.monthly', tip: 'abonelik', ad: 'Patron Kartı (aylık)' }
+  };
+
+  // Elmasla alınanlar
+  G.ELMAS_MARKET = [
+    { id: 'boost60', ad: '1 saat 2 kat gelir', aciklama: 'Gerçek zamanlı 60 dakika boyunca tüm teslimat gelirleri 2 kat.', gem: 40 },
+    { id: 'boost240', ad: '4 saat 2 kat gelir', aciklama: 'Gerçek zamanlı 4 saat boyunca tüm teslimat gelirleri 2 kat.', gem: 120 },
+    { id: 'para', ad: 'Kasa takviyesi', aciklama: 'Anında 3 saatlik kazanç kadar para.', gem: 30 },
+    { id: 'bakim', ad: 'Tüm filoya bakım', aciklama: 'Bütün araçlar anında %100 duruma gelir.', gem: 15 },
+    { id: 'aday', ad: 'Yeni aday listesi', aciklama: 'İş başvurusu listesini hemen yeniler.', gem: 3 },
+    { id: 'ilan', ad: 'Yeni ikinci el ilanları', aciklama: 'İkinci el pazarını hemen yeniler.', gem: 3 }
+  ];
+
+  G.BOLGE = {
+    marmara: 'Marmara', ege: 'Ege', akdeniz: 'Akdeniz', 'ic-anadolu': 'İç Anadolu',
+    karadeniz: 'Karadeniz', 'dogu-anadolu': 'Doğu Anadolu', 'guneydogu-anadolu': 'Güneydoğu Anadolu'
+  };
+
+  G.BASARIM = [
+    { id: 'p1k', ad: 'İlk bin paket', kosul: s => s.ist.teslim >= 1000, gem: 10 },
+    { id: 'p10k', ad: '10 bin paket', kosul: s => s.ist.teslim >= 10000, gem: 20 },
+    { id: 'p100k', ad: '100 bin paket', kosul: s => s.ist.teslim >= 100000, gem: 40 },
+    { id: 'p1m', ad: 'Milyonluk ağ', kosul: s => s.ist.teslim >= 1000000, gem: 80 },
+    { id: 'p10m', ad: '10 milyon paket', kosul: s => s.ist.teslim >= 10000000, gem: 150 },
+    { id: 's2', ad: 'İkinci şube', kosul: s => Object.keys(s.sube).length >= 2, gem: 10 },
+    { id: 's5', ad: '5 şehir', kosul: s => Object.keys(s.sube).length >= 5, gem: 20 },
+    { id: 's15', ad: '15 şehir', kosul: s => Object.keys(s.sube).length >= 15, gem: 40 },
+    { id: 's40', ad: 'Yarım Türkiye', kosul: s => Object.keys(s.sube).length >= 40, gem: 80 },
+    { id: 's81', ad: '81 il, tek hat', kosul: s => Object.keys(s.sube).length >= 81, gem: 300 },
+    { id: 'bolge7', ad: '7 bölgenin hepsinde', kosul: s => new Set(Object.keys(s.sube).map(i => G.IL[i].region)).size >= 7, gem: 50 },
+    { id: 'hat1', ad: 'İlk hat', kosul: s => s.hat.length >= 1, gem: 10 },
+    { id: 'hat10', ad: '10 hat', kosul: s => s.hat.length >= 10, gem: 30 },
+    { id: 'hat30', ad: 'Örümcek ağı', kosul: s => s.hat.length >= 30, gem: 60 },
+    { id: 'a10', ad: '10 araçlık filo', kosul: s => s.arac.length >= 10, gem: 10 },
+    { id: 'a50', ad: '50 araçlık filo', kosul: s => s.arac.length >= 50, gem: 30 },
+    { id: 'a200', ad: '200 araçlık filo', kosul: s => s.arac.length >= 200, gem: 80 },
+    { id: 'tir', ad: 'İlk tır', kosul: s => s.arac.some(a => a.tip === 'tir'), gem: 20 },
+    { id: 'ucak', ad: 'Gökyüzü de bizim', kosul: s => s.arac.some(a => a.tip === 'ucak'), gem: 100 },
+    { id: 'merkez', ad: 'İlk aktarma merkezi', kosul: s => Object.values(s.sube).some(b => b.merkez), gem: 25 },
+    { id: 'sube5', ad: 'Dev şube', kosul: s => Object.values(s.sube).some(b => b.seviye >= 5), gem: 30 },
+    { id: 'kurumsal', ad: 'İlk kurumsal müşteri', kosul: s => s.ist.anlasma >= 1, gem: 15 },
+    { id: 'itibar90', ad: 'Güvenilir marka', kosul: s => s.itibar >= 90, gem: 40 },
+    { id: 'm10', ad: '10 milyon kasada', kosul: s => s.para >= 10e6, gem: 15 },
+    { id: 'm100', ad: '100 milyon kasada', kosul: s => s.para >= 100e6, gem: 40 },
+    { id: 'm1b', ad: 'Milyarder', kosul: s => s.para >= 1e9, gem: 100 },
+    { id: 'p50', ad: '50 kişilik ekip', kosul: s => s.per.length >= 50, gem: 25 },
+    { id: 'gun30', ad: '30. gün', kosul: s => s.gun >= 30, gem: 15 },
+    { id: 'gun100', ad: '100. gün', kosul: s => s.gun >= 100, gem: 40 },
+    { id: 'gun365', ad: 'Bir yıl doldu', kosul: s => s.gun >= 365, gem: 100 }
+  ];
+
+  G.IL = {};
+  (G.ILLER || []).forEach(i => { G.IL[i.id] = i; });
+})(window);

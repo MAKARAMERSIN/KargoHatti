@@ -1,0 +1,19 @@
+name: Ekonomi testi
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Söz dizimi kontrolü
+        run: for f in js/*.js; do node --check "$f"; done
+      - name: 60 günlük ekonomi simülasyonu
+        run: node tools/sim_test.js mugla 60

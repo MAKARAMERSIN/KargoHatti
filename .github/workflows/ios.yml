@@ -1,0 +1,68 @@
+name: iOS derleme
+
+# iPhone derlemesi sadece 'ios-v*' etiketiyle (veya elle) baslar;
+# boylece Android guncellemeleri App Store incelemesini etkilemez.
+on:
+  push:
+    tags: ['ios-v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel  # arm64 Mac kuyrugu cok yogun oldugu icin Intel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Xcode 26 sec
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then echo "Xcode 26 bulunamadi"; exit 1; fi
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+
+      - name: Web dosyalarini hazirla
+        run: |
+          npm ci
+          npm run www
+          npx cap sync ios
+
+      - name: Apple anahtari var mi?
+        id: anahtar
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+        run: |
+          if [ -n "$KEY_ID" ]; then echo "var=1" >> "$GITHUB_OUTPUT"; echo "Apple anahtari bulundu: TestFlight'a yuklenecek."
+          else echo "var=0" >> "$GITHUB_OUTPUT"; echo "Apple anahtari yok: sadece derlenip kontrol edilecek."; fi
+
+      - name: Kontrol derlemesi (imzasiz, simulator)
+        if: steps.anahtar.outputs.var == '0'
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -20
+          echo "### iOS kontrol derlemesi basarili" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Arsivle ve TestFlight'a yukle
+        if: steps.anahtar.outputs.var == '1'
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s' "$KEY_P8" > "$KEY_PATH"
+          export KEY_PATH
+          export BUILD_NUM="${{ github.run_number }}${{ github.run_attempt }}"
+          fastlane ios beta
+          rm -f "$KEY_PATH"
