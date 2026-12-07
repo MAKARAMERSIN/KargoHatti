@@ -123,6 +123,10 @@
     patron: { ad: 'Altın Gece', renk: '#3a3220', fiyat: -1, patron: true, ozel: 'Patron Kartı aktifken kullanılır' }
   };
   G.PATRON_GUNLUK_GEM = 15;
+  // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.
+  G.TESLIM_DK = { moto: 5, panelvan: 15, kamyonet: 20, epanel: 20, kamyon: 40, tir: 60, ucak: 240 };
+  // Hızlandırma: reklamla −30 dk (günde 5), elmasla kalan her 10 dk için 1 elmas (günde 10 kez)
+  G.HIZLANDIR = { gemDk: 10, gunlukGem: 10, reklamDk: 30, gunlukReklam: 5 };
   // Başlangıç Paketi: ağırlıklı kozmetik, küçük sermaye desteği. Yalnızca oyunun ilk döneminde gösterilir.
   G.BASLANGIC_PAKET = { gem: 250, para: 250000, kaplama: 'lacivert', logo: 'kurucu', gosterGun: 14, gosterSeviye: 6 };
 

@@ -35,7 +35,7 @@
   }
   G.km = (a, b) => KM[IX[a]][IX[b]];
   // Ekonomi denge ayarları (tools/denge.js ile ölçülür)
-  const DENGE = G.DENGE = { subeTaban: 350000, subePop: 0.8, subeDog: 0.1, subeKare: 0.008, yonetimSube: 0.004, yonetimTavan: 0.35, xpTaban: 400, xpUs: 2.8, xpKirilma: 10, xpEk: 0.05 };
+  const DENGE = G.DENGE = { subeTaban: 350000, subePop: 0.8, subeDog: 0.1, subeKare: 0.008, yonetimSube: 0.004, yonetimTavan: 0.35, xpTaban: 400, xpUs: 2.8, xpKirilma: 10, xpEk: 0.05, ruhsatTabanDk: 20, ruhsatSubeDk: 6, ruhsatTavanDk: 480 };
   const popOlcek = il => clamp(Math.pow(G.IL[il].pop / 1e6, 0.7), 0.3, 12);
   G.popOlcek = popOlcek;
   const sehirlerArasiFiyat = km => 220 + 0.1 * km;
@@ -189,6 +189,30 @@
 
   // ---- Sorgular ----
   G.subeSayisi = s => Object.keys(s.sube).length;
+  // ---- Gerçek zamanlı süreler (ruhsat, araç teslimatı). G.simdi testlerde sanal saatle değiştirilir. ----
+  G.simdi = () => Date.now();
+  G.aktifSubeler = s => Object.keys(s.sube).filter(il => !s.sube[il].kurulum);
+  // Ruhsat süresi şube sayısıyla uzar (ilk şubeler 5 dk, sonlara doğru en fazla 8 saat); büyük şehir biraz daha uzun.
+  G.ruhsatSure = (s, il) => { const n = G.subeSayisi(s); if (n < 3) return 5 * 60e3; return Math.round(Math.min(DENGE.ruhsatTavanDk, DENGE.ruhsatTabanDk + DENGE.ruhsatSubeDk * n) * clamp(0.85 + 0.1 * Math.sqrt(popOlcek(il)), 0.9, 1.3)) * 60e3; };
+  // Aynı anda yürüyebilecek ruhsat başvurusu: 2, 15. seviyede 3, 30. seviyede 4
+  G.ruhsatSlot = s => 2 + Math.floor(s.seviye / 15);
+  G.kurulumdakiler = s => Object.keys(s.sube).filter(il => s.sube[il].kurulum);
+  G.kalanSure = (s, tur, id) => { const x = tur === 'sube' ? s.sube[id] && s.sube[id].kurulum : (s.arac.find(a => a.id === id) || {}).teslim; return x ? Math.max(0, x - G.simdi()) : 0; };
+  // Kalan süreyi kısaltır (reklam/elmas). ms verilmezse hemen bitirir.
+  G.sureKisalt = function (s, tur, id, ms) {
+    if (tur === 'sube') { const b = s.sube[id]; if (!b || !b.kurulum) return false; b.kurulum = ms == null ? G.simdi() : b.kurulum - ms; }
+    else { const a = s.arac.find(x => x.id === id); if (!a || !a.teslim) return false; a.teslim = ms == null ? G.simdi() : a.teslim - ms; }
+    G.zamanlayiciKontrol(s); return true;
+  };
+  G.zamanlayiciKontrol = function (s) {
+    const simdi = G.simdi(); let yol = false, gelen = 0, sonGelen = null;
+    for (const il in s.sube) { const b = s.sube[il]; if (b.kurulum && b.kurulum <= simdi) { delete b.kurulum; yol = true; bildir(s, 'tamam', `${G.IL[il].name} şubesi açıldı, ilk gönderiler geliyor!`); } }
+    for (const a of s.arac) if (a.teslim && a.teslim <= simdi) { delete a.teslim; gelen++; sonGelen = a; }
+    if (gelen === 1) bildir(s, 'tamam', `${G.ARAC[sonGelen.tip].ad} (${sonGelen.plaka}) teslim edildi ve işe başladı.`);
+    else if (gelen > 1) bildir(s, 'tamam', `${gelen} yeni araç teslim edildi ve işe başladı.`);
+    if (yol) yonlendirmeKur(s);
+    return yol || gelen > 0;
+  };
   G.maxSube = s => Math.min(81, 2 + 2 * s.seviye);
   G.maxAnlasma = s => 1 + Math.floor(s.seviye / 3);
   G.xpGerek = L => Math.round(DENGE.xpTaban * Math.pow(L, DENGE.xpUs) * (1 + Math.max(0, L - DENGE.xpKirilma) * DENGE.xpEk));
@@ -253,7 +277,7 @@
     if (p.mem < 30) f *= 0.85;
     return f;
   }
-  function aracCalisir(a) { return a.ariza <= 0 && !(a.mola > 0); }
+  function aracCalisir(a) { return a.ariza <= 0 && !(a.mola > 0) && !a.teslim; }
   G.aracCalisir = aracCalisir;
   function durumCarpan(a) { return a.durum < 30 ? 0.6 : a.durum < 50 ? 0.85 : 1; }
 
@@ -290,6 +314,7 @@
     if (a.yer.t !== 'h') return null;
     const h = s.hat.find(x => x.id === a.yer.id); if (!h) return null;
     const t = G.ARAC[a.tip];
+    if (a.teslim) return { asama: 'teslim', metin: 'Teslimat bekleniyor', h };
     if (!a.sofor) return { asama: 'bekliyor', metin: 'Şoför bekliyor', h };
     if (a.ariza > 0) return { asama: 'arizali', metin: `Tamirde · ${Math.ceil(a.ariza)} sa`, h };
     const hz = t.hiz * etkiCarpan(s, 'hiz', h.a) * etkiCarpan(s, 'hiz', h.b);
@@ -322,7 +347,7 @@
   G.YOL_OLAY = YOL_OLAY;
   function yolOlaylari(s, pm, mesai) {
     for (const a of s.arac) {
-      if (!a.sofor || a.ariza > 0 || a.mola > 0 || a.yer.t === 'g') continue;
+      if (!a.sofor || a.ariza > 0 || a.mola > 0 || a.teslim || a.yer.t === 'g') continue;
       const t = G.ARAC[a.tip]; const p = pm.get(a.sofor);
       let h = null, alan;
       if (a.yer.t === 'h') { const sd = G.seferDurum(s, a); if (!sd || sd.asama !== 'yolda') continue; h = sd.h; alan = 'hat'; }
@@ -360,7 +385,7 @@
 
   // ---- Yönlendirme (hat ağı üzerinde en kısa yol) ----
   function yonlendirmeKur(s) {
-    const subeler = Object.keys(s.sube);
+    const subeler = G.aktifSubeler(s);
     const kom = {}; subeler.forEach(x => { kom[x] = []; });
     for (const h of s.hat) {
       if (!kom[h.a] || !kom[h.b]) continue;
@@ -408,11 +433,12 @@
   };
 
   function saatIsle(s) {
+    G.zamanlayiciKontrol(s);
     if (!s._yol) yonlendirmeKur(s);
     const h = s.saat;
     const gc = G.gelirCarpan(s) * G.fiyatCarpan(s);
     const gelirBas = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0);
-    const subeler = Object.keys(s.sube);
+    const subeler = G.aktifSubeler(s);
     // Bu saat için önbellek: kişiler, şube/hat araç grupları, kapasiteler
     const pm = new Map(s.per.map(p => [p.id, p]));
     const sGrup = {}, hGrup = {};
@@ -764,8 +790,10 @@
   G.subeAc = function (s, il) {
     if (s.sube[il]) return 'Bu şehirde zaten şuben var.';
     if (G.subeSayisi(s) >= G.maxSube(s)) return `Seviye ${s.seviye}'de en fazla ${G.maxSube(s)} şube açabilirsin. Seviye atlayınca sınır artar.`;
+    if (G.kurulumdakiler(s).length >= G.ruhsatSlot(s)) return `Aynı anda en fazla ${G.ruhsatSlot(s)} ruhsat başvurusu yürütülebilir. Biri bitince yenisini başlat.`;
     const m = G.subeAcmaMaliyet(s, il); if (s.para < m) return 'Kasada yeterli para yok.';
-    G.giderEkle(s, 'yatirim', m); s.sube[il] = yeniSube(s, 1);
+    const sure = G.ruhsatSure(s, il);
+    G.giderEkle(s, 'yatirim', m); s.sube[il] = yeniSube(s, 1); s.sube[il].kurulum = G.simdi() + sure;
     yonlendirmeKur(s); xpEkle(s, 150); gorevIlerle(s, 'sube', 1); basarimKontrol(s);
     return null;
   };
@@ -812,7 +840,8 @@
     if (t.seviye > s.seviye) return `${t.ad} seviye ${t.seviye}'de açılır.`;
     if (yer.t === 's') {
       if (!t.yerel) return `${t.ad} şehir içi dağıtımda kullanılamaz, bir hatta görevlendirilmeli.`;
-      const b = s.sube[yer.il]; const bos = G.subeAracSiniri(b) - G.subedekiAraclar(s, yer.il).length;
+      const b = s.sube[yer.il]; if (!b) return 'Şube yok.';
+      const bos = G.subeAracSiniri(b) - G.subedekiAraclar(s, yer.il).length;
       if (bos <= 0) return 'Şubede boş park yeri yok. Şubeyi yükselt.';
       adet = Math.min(adet, bos);
     } else {
@@ -826,7 +855,7 @@
     if (s.para < toplam) adet = Math.floor(s.para / birim);
     for (let i = 0; i < adet; i++) {
       G.giderEkle(s, 'yatirim', birim);
-      const a = aracEkle(s, tip, Object.assign({}, yer));
+      const a = aracEkle(s, tip, Object.assign({}, yer), { teslim: G.simdi() + (G.TESLIM_DK[tip] || 15) * 60e3 });
       if (soforlu) { const p = perEkle(s, kisiUret(t.rol, 0.5)); p.maas = Math.round(Math.max(p.maas, soforMaas) / 10) * 10; ata(s, p, a); }
       else { const bos = s.per.find(p => !p.arac && p.rol === t.rol); if (bos) ata(s, bos, a); }
     }
@@ -838,7 +867,7 @@
     const t = G.ARAC[ilan.tip];
     if (yer.t === 's') {
       if (!t.yerel) return `${t.ad} şehir içinde kullanılamaz.`;
-      const b = s.sube[yer.il]; if (G.subedekiAraclar(s, yer.il).length >= G.subeAracSiniri(b)) return 'Şubede boş park yeri yok.';
+      const b = s.sube[yer.il]; if (!b) return 'Şube yok.'; if (G.subedekiAraclar(s, yer.il).length >= G.subeAracSiniri(b)) return 'Şubede boş park yeri yok.';
     } else if (!t.hat) return `${t.ad} hatlarda kullanılamaz.`;
     if (s.para < ilan.fiyat) return 'Kasada yeterli para yok.';
     G.giderEkle(s, 'yatirim', ilan.fiyat);

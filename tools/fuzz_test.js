@@ -14,6 +14,8 @@ function kontrol(s, an) {
   const sayi = (v, ad) => { if (typeof v !== 'number' || !isFinite(v)) kaydet('NaN:' + ad, `${an} ${ad}=${v}`); };
   sayi(s.para, 'para'); sayi(s.gem, 'gem'); sayi(s.xp, 'xp'); sayi(s.itibar, 'itibar');
   if (s.gem < 0) kaydet('negatif elmas', an + ' ' + s.gem);
+  if (G.kurulumdakiler(s).length > G.ruhsatSlot(s)) kaydet('ruhsat sınırı aşıldı', an);
+  if (s.arac.some(a => a.teslim && a.teslim < G.simdi() - 60e3 * 61)) kaydet('teslimatı geçmiş araç bekliyor', an);
   const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
   if (G.paraHata) { kaydet('reddedilen para işlemi', an + ' ' + G.paraHata); G.paraHata = 0; }
   if (!Number.isInteger(s.gem)) kaydet('elmas tam sayı değil', an + ' ' + s.gem);
@@ -65,10 +67,11 @@ const EYLEM = {
 const ad = Object.keys(EYLEM);
 const t0 = Date.now(); let sayac = {};
 for (let t = 0; t < TUR; t++) {
+  let sanal = Date.now(); G.simdi = () => sanal; // oyun saati başına 15 sn (1x); ara ara çevrimdışı boşluk
   const s = G.yeniOyun(sec(G.ILLER).id);
   for (let g = 0; g < GUN; g++) {
     for (let h = 0; h < 24; h++) {
-      { const once = s.para; try { G.ilerle(s, 1); } catch (er) { kaydet('istisna:saat', er.stack.split('\n').slice(0, 4).join(' | ')); } if (isFinite(once) && !isFinite(s.para)) kaydet('NaN yapan: saat işleme', ''); }
+      { const once = s.para; try { sanal += Math.random() < 0.02 ? 3 * 3600e3 : 15000; G.ilerle(s, 1); } catch (er) { kaydet('istisna:saat', er.stack.split('\n').slice(0, 4).join(' | ')); } if (isFinite(once) && !isFinite(s.para)) kaydet('NaN yapan: saat işleme', ''); }
       for (let k = 0; k < 2; k++) {
         const e = sec(ad);
         const once = s.para;
