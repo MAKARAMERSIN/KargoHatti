@@ -104,7 +104,7 @@ with sync_playwright() as p:
     # Kayıt: diskteki kayıt sürüm 2 ve geçerli
     S('G.kaydetHemen()'); time.sleep(0.5)
     k = S("JSON.parse(localStorage.getItem('kargohatti_kayit_v1'))")
-    kontrol('Kayıt sürüm 2', k and k.get('v') == 2)
+    kontrol('Kayıt güncel sürümde', k and k.get('v') == S('G.KAYIT_SURUMU'))
     kontrol('Yedek kayıt var', S("!!localStorage.getItem('kargohatti_yedek_v1')"))
     # Bozuk ana kayıtla yeniden açılış: yedekten kurtarma ekranı
     # Sayfa kapanırken oyun kaydı yeniden yazar (doğru davranış); bozulmayı kapanıştan sonra taklit etmek için yazmayı durdur

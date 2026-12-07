@@ -494,10 +494,19 @@
     return `<div class="kart tik" data-a="aracAc" data-x="${a.id}"><div class="ksat">
       <div class="kik" style="box-shadow:inset 0 -3px 0 ${(G.KAPLAMA[a.kaplama] || G.KAPLAMA.standart).renk}">${t.ikon}</div>
       <div class="kb"><b>${esc(a.plaka)} <span class="kucuk">${t.ad}</span></b>
-        <div class="kucuk">${esc(yerAd(S, a.yer))} · ${p ? esc(p.ad) : '<span class="warn">Şoför yok</span>'}</div>
+        <div class="kucuk">${esc(yerAd(S, a.yer))} · ${p ? esc(p.ad) : '<span class="warn">Şoför yok</span>'}${a.kasko ? ' · 🛡️' : ''}${a.don && Object.keys(a.don).length ? ' · 🧰' + Object.keys(a.don).length : ''}</div>
         <div class="bar"><i style="width:${a.durum}%;background:${renk}"></i></div></div>
       <div class="sag">${a.teslim ? `<span class="etiket gem">🚚 ${sure(G.kalanSure(S, 'arac', a.id))}</span>` : a.ariza > 0 ? `<span class="etiket bad">Arızalı ${Math.ceil(a.ariza)} sa</span>` : `<span class="kucuk">%${Math.round(a.durum)}</span>`}</div>
     </div></div>`;
+  }
+  function donanimKart(a) {
+    const t = G.ARAC[a.tip]; const pk = G.KASKO[S.ayar.kaskoPaket] || G.KASKO.standart;
+    const liste = Object.keys(G.DONANIM).filter(k => !G.DONANIM[k].yerel || t.yerel);
+    return `<div class="kart">
+      <div class="anahtar" style="padding-top:0"><div><b>🛡️ Kasko (${pk.ad})</b><div class="kucuk">Onarımın %${Math.round(pk.kapsam * 100)}'ini öder${pk.muafiyet ? `, ilk ${P(pk.muafiyet)} senden` : ''}. Prim ${P(t.fiyat * pk.prim)}/gün. Cezaları karşılamaz.</div></div><button class="tog ${a.kasko ? 'on' : ''}" data-a="kaskoArac" data-x="${a.id}"></button></div>
+      <b style="display:block;margin-top:6px">🧰 Donanım</b>
+      ${liste.map(k => { const d = G.DONANIM[k]; const var_ = a.don && a.don[k]; const f = G.donanimFiyat(a.tip, k); return `<div class="ksat" style="padding:8px 0;border-top:1px solid var(--line)"><span style="font-size:20px">${d.ikon}</span><div class="kb"><b style="font-size:13.5px">${d.ad}</b><div class="kucuk">${d.aciklama}</div></div>${var_ ? '<span class="etiket ok">Takılı</span>' : `<button class="btn ${S.para < f ? 'kapali' : ''}" style="min-height:34px;padding:6px 10px" data-a="donanimTak" data-x="${a.id}:${k}">${P(f)}</button>`}</div>`; }).join('')}
+    </div>`;
   }
   function aracSheet(id) {
     const a = S.arac.find(x => x.id === id); if (!a) { sheetKapat(); return { baslik: '', html: '' }; }
@@ -514,6 +523,7 @@
     return {
       baslik: `${t.ikon} ${esc(a.plaka)}`,
       html: `${a.teslim ? hizlandirKart('arac', a.id, 'Bayiden teslimat bekleniyor', 'Sıfır araçlar bayiden yola çıkar; gelince otomatik işe başlar. İkinci el araçlar anında teslim edilir.') : ''}<div class="kart" style="display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,#1e2c4a,#121d33)">${aracSVG(a.tip, kpRenk(a.kaplama), 'aracbuyuk')}<div class="kb">${aracSimdi(a)}</div></div>
+      ${donanimKart(a)}
       <div class="izgara">
         <div class="ist"><span class="kucuk">Tip</span><b>${t.ad}</b></div>
         <div class="ist"><span class="kucuk">Durum</span><b class="${a.durum < 40 ? 'bad' : ''}">%${Math.round(a.durum)}${a.ariza > 0 ? ' · arızalı' : ''}</b></div>
@@ -597,7 +607,7 @@
         <h3>Adet</h3>
         <div class="cipler">${[1, 2, 5, 10, 20].map(n => `<button class="cip ${al.adet === n ? 'on' : ''}" data-a="alimAdet" data-x="${n}">${n}</button>`).join('')}</div>
         <div class="anahtar"><div><b>Şoförleriyle birlikte al</b><div class="kucuk">Her araca hemen bir ${G.ROL[t.rol].ad.toLowerCase()} işe alınır.</div></div><button class="tog ${al.soforlu ? 'on' : ''}" data-a="alimSofor"></button></div>
-        <div class="kart liste" style="margin-top:8px"><div class="sat"><span>${al.adet} × ${t.ad}</span><b>${P(top)}</b></div>${al.soforlu ? `<div class="sat"><span>Şoför maaşları</span><b>${P(maas * al.adet)}/gün</b></div>` : ''}<div class="sat"><span>Sigorta${S.ayar.kasko ? ' + kasko' : ''}</span><b>${P(t.fiyat * (S.ayar.kasko ? 0.0007 : 0.0003) * al.adet)}/gün</b></div><div class="sat"><span>Bayiden teslimat</span><b>${G.TESLIM_DK[al.tip]} dk</b></div><div class="sat"><span>Alım sonrası kasa</span><b class="${S.para - top < 0 ? 'bad' : ''}">${P(S.para - Math.min(top, Math.floor(S.para / t.fiyat) * t.fiyat))}</b></div></div>
+        <div class="kart liste" style="margin-top:8px"><div class="sat"><span>${al.adet} × ${t.ad}</span><b>${P(top)}</b></div>${al.soforlu ? `<div class="sat"><span>Şoför maaşları</span><b>${P(maas * al.adet)}/gün</b></div>` : ''}<div class="sat"><span>Sigorta${S.ayar.kasko ? ' + kasko' : ''}</span><b>${P(t.fiyat * (G.TRAFIK_SIGORTA + (S.ayar.kasko ? G.KASKO[S.ayar.kaskoPaket || 'standart'].prim : 0)) * al.adet)}/gün</b></div><div class="sat"><span>Bayiden teslimat</span><b>${G.TESLIM_DK[al.tip]} dk</b></div><div class="sat"><span>Alım sonrası kasa</span><b class="${S.para - top < 0 ? 'bad' : ''}">${P(S.para - Math.min(top, Math.floor(S.para / t.fiyat) * t.fiyat))}</b></div></div>
         <button class="btn tam ${!al.yer || S.para < t.fiyat ? 'kapali' : ''}" style="margin-top:10px" data-a="aracAl">${al.adet} × ${t.ad} al · ${P(top)}</button>
         ${S.para < top && S.para >= t.fiyat ? `<p class="kucuk">Kasa ${Math.floor(S.para / t.fiyat)} adede yetiyor; o kadar alınır.</p>` : ''}`}`
     };
@@ -664,7 +674,7 @@
   }
   function pazarListe() {
     return `<p class="kucuk" style="margin:0 2px 10px">İkinci el araçlar ucuzdur ama yıpranmıştır; bazılarında gizli kusur çıkabilir. İlanlar her gün yenilenir.</p>
-      ${S.ikinciEl.map(x => { const t = G.ARAC[x.tip]; return `<div class="kart"><div class="ksat"><div class="kik">${t.ikon}</div><div class="kb"><b>${t.ad}</b><div class="kucuk">${esc(x.sehir)} · ${Math.round(x.yas / 365 * 10) / 10} yaş · ${N(x.km)} km · durum %${x.durum}</div><div class="kucuk">Sıfırı ${P(t.fiyat)} · <span class="ok">%${Math.round((1 - x.fiyat / t.fiyat) * 100)} ucuz</span></div></div><div class="sag"><b>${P(x.fiyat)}</b><br><button class="btn" style="min-height:34px;padding:6px 12px;margin-top:4px" data-a="ilanAl" data-x="${x.id}">Al</button></div></div></div>`; }).join('') || '<p class="kucuk">İlan yok.</p>'}
+      ${S.ikinciEl.map(x => { const t = G.ARAC[x.tip]; return `<div class="kart"><div class="ksat"><div class="kik">${t.ikon}</div><div class="kb"><b>${t.ad}</b>${x.eksp ? (x.kusur ? ' <span class="etiket bad">Kusurlu</span>' : ' <span class="etiket ok">Ekspertizli</span>') : ''}${x.don && Object.keys(x.don).length ? ' <span class="kucuk">' + Object.keys(x.don).map(k => G.DONANIM[k].ikon).join('') + '</span>' : ''}<div class="kucuk">${esc(x.sehir)} · ${Math.round(x.yas / 365 * 10) / 10} yaş · ${N(x.km)} km · durum %${x.durum}</div><div class="kucuk">Sıfırı ${P(t.fiyat)} · <span class="ok">%${Math.round((1 - x.fiyat / t.fiyat) * 100)} ucuz</span></div></div><div class="sag"><b>${P(x.fiyat)}</b><br><button class="btn" style="min-height:34px;padding:6px 12px;margin-top:4px" data-a="ilanAl" data-x="${x.id}">Al</button></div></div></div>`; }).join('') || '<p class="kucuk">İlan yok.</p>'}
       <div class="btnler"><button class="btn gemb" data-a="gemHarca" data-x="ilan">💎 3 · Yeni ilanlar</button><button class="btn reklam" data-a="reklamOdul" data-x="ilan">📺 Reklamla yenile</button></div>`;
   }
   function ilanAlSheet(id) {
@@ -675,7 +685,10 @@
     UI.ilanYer = yerler.some(y => y.v === UI.ilanYer) ? UI.ilanYer : (yerler[0] || {}).v;
     return {
       baslik: `${t.ikon} İkinci el ${t.ad}`,
-      html: `<p>${P(x.fiyat)} · durum %${x.durum} · ${N(x.km)} km</p>
+      html: `<p>${x.eskiFiyat ? `<s class="kucuk">${P(x.eskiFiyat)}</s> ` : ''}${P(x.fiyat)} · satıcıya göre durum %${x.durum} · ${N(x.km)} km</p>
+        ${x.don && Object.keys(x.don).length ? `<div class="kucuk" style="margin-bottom:8px">Donanım: ${Object.keys(x.don).map(k => G.DONANIM[k].ikon + ' ' + G.DONANIM[k].ad).join(', ')}</div>` : ''}
+        ${x.eksp ? `<div class="kart" style="border-color:${x.kusur ? '#7a4a0d' : '#1f5a3a'}"><b>🔍 Ekspertiz raporu</b><div class="kucuk" style="margin-top:4px">${x.kusur ? `<span class="warn">${G.KUSUR[x.kusur]}.</span> Satıcı bu yüzden %${Math.round(G.EKSPERTIZ.indirim * 100)} indirim yaptı.` : '<span class="ok">Gizli kusur yok, araç ilandaki gibi.</span>'}</div></div>`
+          : `<div class="kart"><div class="ksat"><div class="kik">🔍</div><div class="kb"><b>Ekspertiz yaptır</b><div class="kucuk">İkinci el araçların yaklaşık %15'inde gizli kusur çıkar: motor, şasi ya da düşürülmüş kilometre. Ekspertiz bunu gösterir; kusur çıkarsa satıcı %${Math.round(G.EKSPERTIZ.indirim * 100)} indirim yapar.</div></div><button class="btn ${S.para < G.ekspertizUcret(x) ? 'kapali' : ''}" style="min-height:36px;padding:6px 10px" data-a="ekspertiz" data-x="${x.id}">${P(G.ekspertizUcret(x))}</button></div></div>`}
         ${yerler.length ? `<select data-c="ilanYer">${yerler.map(y => `<option value="${y.v}" ${y.v === UI.ilanYer ? 'selected' : ''}>${esc(y.ad)}</option>`).join('')}</select>` : '<p class="kucuk warn">Bu araç için uygun yer yok (hat gerekir).</p>'}
         <button class="btn tam ${!yerler.length || S.para < x.fiyat ? 'kapali' : ''}" style="margin-top:12px" data-a="ilanAlOnay" data-x="${x.id}">Satın al · ${P(x.fiyat)}</button>`
     };
@@ -734,6 +747,14 @@
         ${subeler.filter(x => x !== UI.hatA).sort((x, y) => G.km(UI.hatA, x) - G.km(UI.hatA, y)).map(x => { const var_ = S.hat.some(h => (h.a === UI.hatA && h.b === x) || (h.b === UI.hatA && h.a === x)); const m = G.hatKurmaMaliyet(S, UI.hatA, x); return `<div class="kart"><div class="ksat"><div class="kb"><b>${esc(ilAd(x))}</b><div class="kucuk">${N(G.km(UI.hatA, x))} km${var_ ? ' · zaten bağlı' : ''}</div></div><button class="btn ${var_ || S.para < m ? 'kapali' : ''}" style="min-height:36px;padding:7px 12px" data-a="hatKur" data-x="${x}">${P(m)}</button></div></div>`; }).join('') || '<p class="kucuk">Hat kurmak için başka bir şube aç.</p>'}`
     };
   }
+  function rotaPolitikaKart(h) {
+    const etkin = G.etkinRota(S, h); const secili = G.ROTA[h.rota] ? h.rota : 'dengeli';
+    return `<div class="kart"><b>Rota politikası</b>
+      <div class="seg" style="margin:8px 0 6px;position:static;box-shadow:none">${Object.keys(G.ROTA).map(k => `<button class="${secili === k ? 'on' : ''}" data-a="rotaSec" data-x="${h.id}:${k}">${G.ROTA[k].ikon} ${G.ROTA[k].ad}</button>`).join('')}</div>
+      <div class="kucuk">${G.ROTA[secili].aciklama}</div>
+      ${etkin !== secili ? `<div class="kucuk warn" style="margin-top:6px">❄️ Hatta kar var: otomatik kural gereği şu an <b>${G.ROTA[etkin].ad}</b> rotada gidiliyor.</div>` : ''}
+    </div>`;
+  }
   function hatSheet(id) {
     const h = S.hat.find(x => x.id === id); if (!h) { sheetKapat(); return { baslik: '', html: '' }; }
     const bi = G.hatBilgi(S, h); const q = G.hatBekleyen(h); const ar = G.hattakiAraclar(S, h.id);
@@ -749,6 +770,7 @@
         <div class="ist"><span class="kucuk">${esc(ilAd(h.b))} → sırada</span><b class="${q.ba > bi.gunlukKap * 0.5 ? 'warn' : ''}">${N(q.ba)}</b></div>
       </div>
       ${(S.sube[h.a].merkez || S.sube[h.b].merkez) ? '<p class="kucuk ok">Aktarma merkezi sayesinde bu hattın kapasitesi %35 fazla.</p>' : ''}
+      ${rotaPolitikaKart(h)}
       <div class="btnler" style="margin-top:10px"><button class="btn" data-a="aracAlAc" data-x="h:${h.id}">＋ Bu hatta araç al</button></div>
       ${tasinabilir.length ? `<select data-c="hattaTasi" data-x="${h.id}" style="margin-top:8px"><option value="">Mevcut bir aracı bu hatta taşı…</option>${tasinabilir.map(a => `<option value="${a.id}">${esc(a.plaka)} · ${G.ARAC[a.tip].ad} · ${esc(yerAd(S, a.yer))}</option>`).join('')}</select>` : ''}
       <h3>Hattaki araçlar (${ar.length})</h3>
@@ -769,6 +791,34 @@
   }
 
   // ================== Finans ==================
+  function sigortaSheet() {
+    const pk = S.ayar.kaskoPaket || 'standart'; const ys = S.ayar.yukSigorta || 'yok';
+    const kaskolu = S.arac.filter(a => a.kasko).length;
+    const prim = S.arac.reduce((t, a) => t + (a.kasko ? G.ARAC[a.tip].fiyat * G.KASKO[pk].prim : 0), 0);
+    const son = S.yolLog.slice(0, 80); const kaskoOdedi = son.reduce((t, o) => t + (o.kasko || 0), 0), yukOdedi = son.reduce((t, o) => t + (o.yukSig || 0), 0);
+    const dun = S.gecmis[S.gecmis.length - 1]; const dunGelir = dun ? (dun.detay.gelir.teslim + dun.detay.gelir.anlasma + (dun.detay.gelir.partner || 0)) : 0;
+    const donSay = k => S.arac.filter(a => a.don && a.don[k]).length;
+    const uygun = k => S.arac.filter(a => (!G.DONANIM[k].yerel || G.ARAC[a.tip].yerel) && !(a.don && a.don[k]));
+    return {
+      baslik: '🛡️ Sigorta ve donanım',
+      html: `<h3 style="margin-top:0">Kasko paketi</h3>
+        <div class="kart">${Object.keys(G.KASKO).map(k => { const x = G.KASKO[k]; return `<div class="anahtar" data-a="kaskoPaket" data-x="${k}"><div><b>${x.ad}${pk === k ? ' <span class="etiket ok">Seçili</span>' : ''}</b><div class="kucuk">${x.aciklama} Prim: araç fiyatının günlük %${(x.prim * 100).toFixed(3).replace('.', ',')}'i.</div></div><span>${pk === k ? '●' : '○'}</span></div>`; }).join('')}
+          <div class="kucuk" style="padding:8px 2px">Kaskolu araç: ${kaskolu}/${S.arac.length} · toplam prim ${P(prim)}/gün · son olaylarda kaskonun ödediği ${P(kaskoOdedi)}</div>
+          <div class="btnler"><button class="btn ikincil" data-a="kaskoToplu" data-x="1">Tümüne kasko</button><button class="btn ikincil" data-a="kaskoToplu" data-x="0">Tümünden kaldır</button></div>
+          <div class="anahtar"><div><b>Yeni araçlara otomatik kasko</b><div class="kucuk">Satın alınan her araç kaskolu gelir.</div></div><button class="tog ${S.ayar.kasko ? 'on' : ''}" data-a="ayar" data-x="kasko"></button></div>
+        </div>
+        <h3>Yük sigortası</h3>
+        <div class="kart">${Object.keys(G.YUK_SIGORTA).map(k => { const x = G.YUK_SIGORTA[k]; return `<div class="anahtar" data-a="yukSigorta" data-x="${k}"><div><b>${x.ad}${ys === k ? ' <span class="etiket ok">Seçili</span>' : ''}</b><div class="kucuk">${x.aciklama}${x.oran ? ` Prim: teslimat gelirinin %${(x.oran * 100).toFixed(1).replace('.', ',')}'i (dün ${P(dunGelir * x.oran)}).` : ''}</div></div><span>${ys === k ? '●' : '○'}</span></div>`; }).join('')}
+          <div class="kucuk" style="padding:8px 2px">Son olaylarda yük sigortasının ödediği ${P(yukOdedi)} · dünkü tazminat ${P(dun ? dun.detay.gider.tazminat : 0)}</div>
+        </div>
+        <h3>Filo donanımı</h3>
+        <p class="kucuk">Bir donanımı uygun ve eksik olan bütün araçlara tek seferde tak.</p>
+        ${Object.keys(G.DONANIM).map(k => { const d = G.DONANIM[k]; const u = uygun(k); const top = u.reduce((t, a) => t + G.donanimFiyat(a.tip, k), 0); return `<div class="kart"><div class="ksat"><span style="font-size:22px">${d.ikon}</span><div class="kb"><b>${d.ad}</b> <span class="kucuk">${donSay(k)} araçta</span><div class="kucuk">${d.aciklama}</div></div>${u.length ? `<button class="btn ${S.para < top ? 'kapali' : ''}" style="min-height:36px;padding:6px 10px" data-a="donanimToplu" data-x="${k}">${u.length} araç · ${P(top)}</button>` : '<span class="etiket ok">Hepsinde</span>'}</div></div>`; }).join('')}
+        <h3>Hat rotaları</h3>
+        <div class="anahtar kart"><div><b>Karda otomatik güvenli rota</b><div class="kucuk">Uçlarından birinde kar olan hat, kar bitene kadar güvenli rotaya geçer.</div></div><button class="tog ${S.ayar.rotaKar !== false ? 'on' : ''}" data-a="ayar" data-x="rotaKar"></button></div>
+        <div class="btnler">${Object.keys(G.ROTA).map(k => `<button class="btn ikincil" data-a="rotaToplu" data-x="${k}">Tüm hatlar: ${G.ROTA[k].ad}</button>`).join('')}</div>`
+    };
+  }
   function finansHTML() {
     const g = S.gunluk; const gelir = Object.values(g.gelir).reduce((a, b) => a + b, 0);
     const gider = Object.entries(g.gider).reduce((a, [k, v]) => a + (k === 'yatirim' ? 0 : v), 0);
@@ -801,7 +851,7 @@
       <h3>İşletme ayarları</h3>
       <div class="kart">
         <div class="anahtar"><div><b>Kapasite yetmezse taşerona ver</b><div class="kucuk">Hat kuyruğu dolunca paketler kaybolmaz, taşeron taşır (sana %30 kalır).</div></div><button class="tog ${S.ayar.taseron ? 'on' : ''}" data-a="ayar" data-x="taseron"></button></div>
-        <div class="anahtar"><div><b>Kasko sigortası</b><div class="kucuk">Kaza, lastik ve yolda arıza masraflarının %80'ini öder. Cezaları karşılamaz. Prim: günlük ${P(S.arac.reduce((t, a) => t + G.ARAC[a.tip].fiyat * 0.0004, 0))}.</div></div><button class="tog ${S.ayar.kasko ? 'on' : ''}" data-a="ayar" data-x="kasko"></button></div>
+        <div class="anahtar" data-a="sigortaAc"><div><b>🛡️ Sigorta ve donanım</b><div class="kucuk">Kasko ${S.arac.filter(a => a.kasko).length}/${S.arac.length} araçta · yük sigortası: ${G.YUK_SIGORTA[S.ayar.yukSigorta || 'yok'].ad}</div></div><span>›</span></div>
         <div class="anahtar"><div><b>Filo yöneticisi: otomatik bakım</b><div class="kucuk">${S.seviye >= 3 ? 'Durumu %50\'nin altına düşen araçlara kendiliğinden bakım yapılır. Ek ücret yok.' : '🔒 Seviye 3\'te açılır.'}</div></div><button class="tog ${S.ayar.otoBakim ? 'on' : ''} ${S.seviye < 3 ? 'kapali' : ''}" data-a="ayar" data-x="otoBakim"></button></div>
         <div style="padding:10px 2px"><b>Fiyat politikası</b><div class="kucuk">${S.seviye >= 3 ? 'Ucuz: fiyat -%15, talep +%15. Premium: fiyat +%20, talep -%15.' : '🔒 Seviye 3\'te açılır.'}</div>
           <div class="cipler" style="margin-top:8px">${[['ucuz', 'Ucuz'], ['normal', 'Normal'], ['premium', 'Premium']].map(([k, a]) => `<button class="cip ${S.ayar.fiyat === k ? 'on' : ''} ${S.seviye < 3 ? 'kapali' : ''}" data-a="fiyat" data-x="${k}">${a}</button>`).join('')}</div></div>
@@ -911,7 +961,7 @@
   }
   function olayAkisi(liste) {
     if (!liste.length) return '<div class="kart kucuk">Henüz bir yol olayı yaşanmadı. Lastik patlaması, ceza ve kazalar burada görünür.</div>';
-    return `<div class="kart" style="padding:6px 12px">${liste.map(o => `<div class="ksat" style="padding:8px 0;border-bottom:1px solid var(--line)"><span style="font-size:20px">${o.ikon}</span><div class="kb"><b style="font-size:13.5px">${esc(o.ad)}</b><div class="kucuk">${esc(o.plaka)}${o.sofor ? ' · ' + esc(o.sofor) : ''} · ${o.g}. gün ${String(o.sa).padStart(2, '0')}:00</div><div class="kucuk">${esc(o.metin)}${o.kasko ? ` <span class="ok">Kasko ${P(o.kasko)} karşıladı.</span>` : ''}</div></div><b class="${o.tutar > 0 ? 'bad' : o.tutar < 0 ? 'ok' : 'kucuk'}" style="font-size:13px">${o.tutar > 0 ? '-' + P(o.tutar) : o.tutar < 0 ? '+' + P(-o.tutar) : o.tur === 'gecikme' ? 'gecikme' : ''}</b></div>`).join('')}</div>`;
+    return `<div class="kart" style="padding:6px 12px">${liste.map(o => `<div class="ksat" style="padding:8px 0;border-bottom:1px solid var(--line)"><span style="font-size:20px">${o.ikon}</span><div class="kb"><b style="font-size:13.5px">${esc(o.ad)}</b><div class="kucuk">${esc(o.plaka)}${o.sofor ? ' · ' + esc(o.sofor) : ''} · ${o.g}. gün ${String(o.sa).padStart(2, '0')}:00</div><div class="kucuk">${esc(o.metin)}${o.kasko ? ` <span class="ok">Kasko ${P(o.kasko)} karşıladı.</span>` : ''}${o.yukSig ? ` <span class="ok">Yük sigortası ${P(o.yukSig)} karşıladı.</span>` : ''}</div></div><b class="${o.tutar > 0 ? 'bad' : o.tutar < 0 ? 'ok' : 'kucuk'}" style="font-size:13px">${o.tutar > 0 ? '-' + P(o.tutar) : o.tutar < 0 ? '+' + P(-o.tutar) : o.tur === 'gecikme' ? 'gecikme' : ''}</b></div>`).join('')}</div>`;
   }
   function rotaKart(h, durumlar) {
     const W = 340, y1 = 30, y2 = 58, xa = 34, xb = W - 34;
@@ -1011,7 +1061,7 @@
 
   // ================== Araç alım yardımcıları ==================
   function aracTahmin(tip, yer) {
-    const t = G.ARAC[tip]; const p = G.ROL[t.rol]; const maas = (p.maasMin + p.maasMax) / 2; const sig = t.fiyat * (S.ayar.kasko ? 0.0007 : 0.0003);
+    const t = G.ARAC[tip]; const p = G.ROL[t.rol]; const maas = (p.maasMin + p.maasMax) / 2; const sig = t.fiyat * (G.TRAFIK_SIGORTA + (S.ayar.kasko ? G.KASKO[S.ayar.kaskoPaket || 'standart'].prim : 0));
     if (!yer) return null;
     if (yer.t === 's') {
       if (!t.yerel) return null;
@@ -1283,7 +1333,7 @@
     { id: 'mutsuz', k: s => s.per.some(p => p.mem < 30), m: () => 'Bazı çalışanlarımız çok mutsuz, istifa edebilirler. Zam yapmayı düşün.', b: () => ['Personel', 'git', 'filo:per'] },
     { id: 'eksi', k: s => s.para < 0, m: () => 'Kasa eksiye düştü! Gereksiz araçları satabilir ya da kredi çekebilirsin.', b: () => ['Finans', 'git', 'finans'] },
     { id: 'operasyon', k: s => s.hat.length >= 1 && s.gun >= 3, m: () => 'Haritanın üstündeki <b>📡 Operasyon</b> düğmesiyle hangi kamyonun nerede olduğunu, yükünü ve bekleyen işleri canlı takip edebilirsin.', b: () => ['Operasyona bak', 'haritaMod', 'op'] },
-    { id: 'kasko', k: s => !s.ayar.kasko && s.yolLog.some(o => o.id === 'kaza' && s.gun - o.g <= 1), m: () => 'Araçlarımızdan biri kaza yaptı. <b>Kasko</b> yaptırırsak kaza ve arıza masraflarının %80\'ini sigorta öder.', b: () => ['Finans', 'git', 'finans'] },
+    { id: 'kasko', k: s => !s.arac.some(a => a.kasko) && s.yolLog.some(o => o.id === 'kaza' && s.gun - o.g <= 1), m: () => 'Araçlarımızdan biri kaza yaptı. <b>Kasko</b> yaptırırsak kaza ve arıza masraflarının büyük kısmını sigorta öder. Pahalı araçlardan başlayabiliriz.', b: () => ['Sigorta', 'sigortaAc', ''] },
     { id: 'merkez', k: s => s.seviye >= 5 && !Object.values(s.sube).some(b => b.merkez), m: () => 'Aktarma merkezi kurabiliyoruz: o şubeye bağlı hatların kapasitesi %35 artar, bölgedeki talep %10 yükselir.' },
     { id: 'taseron', k: s => s.seviye >= 3 && s.hat.length > 0 && G.taseronPayi(s) > 0.75, m: () => 'Şehirler arası gönderilerin çoğu hâlâ taşeronda. Ağını genişlettikçe kâr artar.', b: () => ['Şube aç', 'yeniSube'] },
     { id: 'gorev', k: s => gorevRozet() > 0 && s.gun >= 2, m: () => 'Toplanmayı bekleyen ödüllerin var! 🎯', b: () => ['Ödüller', 'gorevler'] }
@@ -1372,7 +1422,7 @@
       case 'adaylar': sheetAc(adaySheet); break;
       case 'iseAl': { const p = G.iseAl(S, +x); if (typeof p === 'string') hata(p); else toast(`${p.ad} işe alındı${p.arac ? ' ve bir araca atandı' : ''}.`, 'basari'); sheetYenile(); break; }
       case 'ilanAl': sheetAc(() => ilanAlSheet(+x)); break;
-      case 'ilanAlOnay': { const r = G.ikinciElAl(S, +x, yerCoz(UI.ilanYer)); if (typeof r === 'string') { hata(r); break; } G.Ses('para'); toast(r.kusur ? 'Araç alındı ama gizli bir kusuru çıktı, durumu düştü! 😬' : 'İkinci el araç filoya katıldı.', r.kusur ? 'uyari' : 'basari'); sheetKapat(); break; }
+      case 'ilanAlOnay': { const r = G.ikinciElAl(S, +x, yerCoz(UI.ilanYer)); if (typeof r === 'string') { hata(r); break; } G.Ses('para'); toast(r.kusur && !r.biliniyor ? `Araç alındı ama gizli kusuru çıktı: ${G.KUSUR[r.kusur]}. Ekspertiz yaptırsaydın görürdün. 😬` : 'İkinci el araç filoya katıldı.', r.kusur && !r.biliniyor ? 'uyari' : 'basari'); sheetKapat(); break; }
       // Ağ
       case 'agSek': UI.ag = x; ekranYenile(true); break;
       case 'hatKurAc': sheetAc(() => hatKurSheet(x || null)); UI.sheet.fn = () => hatKurSheet(); break;
@@ -1433,6 +1483,16 @@
         if (!G.gemHarca(S, g)) { hata('Yeterli elmas yok.'); break; }
         h.gem++; G.sureKisalt(S, tur, kid); G.Ses('para'); kaydet(); UI.haritaImza = ''; sheetYenile(); ekranYenile(true); break;
       }
+      case 'rotaSec': { const [hid, k] = x.split(':'); const h = S.hat.find(z => z.id === +hid); if (h && G.ROTA[k]) { h.rota = k; kaydet(); sheetYenile(); } break; }
+      case 'rotaToplu': if (G.ROTA[x]) { S.hat.forEach(h => { h.rota = x; }); toast(`Tüm hatlar ${G.ROTA[x].ad} rotaya alındı.`, 'basari'); kaydet(); sheetYenile(); } break;
+      case 'kaskoArac': { const a = S.arac.find(z => z.id === +x); if (a) { a.kasko = !a.kasko; kaydet(); sheetYenile(); } break; }
+      case 'kaskoToplu': { S.arac.forEach(a => { a.kasko = x === '1'; }); toast(x === '1' ? 'Bütün araçlar kaskolandı.' : 'Bütün araçların kaskosu kaldırıldı.', 'basari'); kaydet(); sheetYenile(); break; }
+      case 'kaskoPaket': if (G.KASKO[x]) { S.ayar.kaskoPaket = x; kaydet(); sheetYenile(); } break;
+      case 'yukSigorta': if (G.YUK_SIGORTA[x]) { S.ayar.yukSigorta = x; kaydet(); sheetYenile(); } break;
+      case 'sigortaAc': sheetAc(sigortaSheet, { canli: true }); break;
+      case 'donanimTak': { const [aid, k] = x.split(':'); if (!hata(G.donanimTak(S, +aid, k))) { G.Ses('para'); toast(`${G.DONANIM[k].ad} takıldı.`, 'basari'); kaydet(); sheetYenile(); } break; }
+      case 'donanimToplu': { const r = G.topluDonanim(S, x); if (r.n) { G.Ses('para'); toast(`${r.n} araca ${G.DONANIM[x].ad} takıldı · ${P(r.top)}`, 'basari'); kaydet(); } else hata('Kasada yeterli para yok.'); sheetYenile(); break; }
+      case 'ekspertiz': { const r = G.ekspertizYap(S, +x); if (typeof r === 'string') { hata(r); break; } toast(r.kusur ? `Ekspertiz: ${G.KUSUR[r.kusur]}. Satıcı indirim yaptı.` : 'Ekspertiz temiz: gizli kusur yok.', r.kusur ? 'uyari' : 'basari'); kaydet(); sheetYenile(); break; }
       case 'reklamOdul': await reklamOdul(x); break;
       // Görevler
       case 'gorevler': sheetAc(gorevSheet, { canli: true }); break;

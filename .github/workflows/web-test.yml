@@ -19,5 +19,7 @@ jobs:
         run: node tools/sim_test.js mugla 60
       - name: Kayıt ve satın alma güvenliği (A0)
         run: node tools/a0_test.js
+      - name: Rota, donanım, ekspertiz, sigorta (A1)
+        run: node tools/a1_test.js
       - name: Rastgele eylem testi
         run: node tools/fuzz_test.js 3 90

@@ -123,6 +123,37 @@
     patron: { ad: 'Altın Gece', renk: '#3a3220', fiyat: -1, patron: true, ozel: 'Patron Kartı aktifken kullanılır' }
   };
   G.PATRON_GUNLUK_GEM = 15;
+  // Rota politikası (hat başına). hiz: sefer hızı, risk: kaza/ceza/arıza olay olasılığı, yakit: yakıt tüketimi
+  G.ROTA = {
+    guvenli: { ad: 'Güvenli', ikon: '🛡️', hiz: 0.88, risk: 0.5, yakit: 1.08, aciklama: 'Daha uzun ama bakımlı yollar. Kaza, ceza ve arıza riski yarıya iner; seferler %12 yavaşlar.' },
+    dengeli: { ad: 'Dengeli', ikon: '⚖️', hiz: 1, risk: 1, yakit: 1, aciklama: 'Süre ve risk arasında denge.' },
+    hizli: { ad: 'Hızlı', ikon: '⚡', hiz: 1.12, risk: 1.6, yakit: 1.04, aciklama: 'En kısa yol. Seferler %12 hızlanır ama kaza, radar ve lastik riski %60 artar.' }
+  };
+  // Araç donanımları. oran: araç fiyatına oranla tek seferlik bedel (en az 'min' TL)
+  G.DONANIM = {
+    nav: { ad: 'Navigasyon', ikon: '🧭', oran: 0.015, min: 6000, aciklama: 'Yol çalışması ve trafik gecikmeleri yarıya iner, şehirlerarası seferler %5 hızlanır.' },
+    sinir: { ad: 'Hız sınırlayıcı', ikon: '🚦', oran: 0.01, min: 4000, aciklama: 'Radar cezası neredeyse sıfırlanır, kaza riski %25 azalır. Araç %3 yavaşlar.' },
+    kis: { ad: 'Kış lastiği', ikon: '❄️', oran: 0.012, min: 5000, aciklama: 'Karda mahsur kalma %70, lastik patlaması %30 azalır.' },
+    kit: { ad: 'Yakıt tasarruf kiti', ikon: '⛽', oran: 0.02, min: 8000, aciklama: 'Yakıt gideri %10 düşer.' },
+    kam: { ad: 'Araç kamerası', ikon: '📹', oran: 0.006, min: 3000, aciklama: 'Mazot ve kargo hırsızlığı büyük ölçüde azalır; kazada onarım masrafının %20\'si karşı taraftan alınır.' },
+    raf: { ad: 'Raf sistemi', ikon: '🗄️', oran: 0.02, min: 6000, yerel: true, aciklama: 'Şehir içi dağıtım kapasitesi %10 artar.' }
+  };
+  G.donanimFiyat = (tip, k) => Math.round(Math.max(G.DONANIM[k].min, G.ARAC[tip].fiyat * G.DONANIM[k].oran) / 100) * 100;
+  // Kasko paketleri (araç başına). prim: araç fiyatının günlük oranı; kapsam: onarım masrafının ödenen payı
+  G.KASKO = {
+    temel: { ad: 'Temel', prim: 0.00025, kapsam: 0.6, muafiyet: 5000, aciklama: 'Ucuz prim, onarımın %60\'ı; her hasarda ilk 5.000 ₺ senden.' },
+    standart: { ad: 'Standart', prim: 0.0004, kapsam: 0.8, muafiyet: 0, aciklama: 'Onarımın %80\'i, muafiyet yok.' },
+    tam: { ad: 'Tam', prim: 0.0006, kapsam: 0.95, muafiyet: 0, aciklama: 'Onarımın %95\'i, muafiyet yok.' }
+  };
+  G.TRAFIK_SIGORTA = 0.0003; // zorunlu trafik sigortası + vergi, her araçta
+  // Yük sigortası: prim teslimat gelirinin oranı; kapsam: tazminatın ödenen payı
+  G.YUK_SIGORTA = {
+    yok: { ad: 'Sigortasız', oran: 0, aciklama: 'Hasar ve kayıp tazminatlarının hepsini sen ödersin.' },
+    hassas: { ad: 'Hassas gönderiler', oran: 0.003, aciklama: 'Kırılabilir ve hassas gönderilerin hasar tazminatının %90\'ı karşılanır. Kaza ve hırsızlık kapsam dışı.' },
+    tum: { ad: 'Tüm gönderiler', oran: 0.007, aciklama: 'Hasar, kazada yük kaybı ve kargo hırsızlığı tazminatlarının %90\'ı karşılanır.' }
+  };
+  G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
+  G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.
   G.TESLIM_DK = { moto: 5, panelvan: 15, kamyonet: 20, epanel: 20, kamyon: 40, tir: 60, ucak: 240 };
   // Hızlandırma: reklamla −30 dk (günde 5), elmasla kalan her 10 dk için 1 elmas (günde 10 kez)

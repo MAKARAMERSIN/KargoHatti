@@ -82,12 +82,21 @@ const sifirla = () => { ls.clear(); M.prefs.clear(); M.unfinished = []; M.all = 
     v1.v = 1; v1.market = { reklamsiz: false, baslangic: true, patronBitis: 0, ilkAlim: { gem_s: 1, gem_m: 1 }, islenen: { 'eski1': 1, 'eski2': 1 } };
     delete v1.logo; delete v1.tema; delete v1.zaman;
     const g = G.kayitDuzelt(v1);
-    test('Göç: sürüm 2', g.v === 2);
+    test('Göç: güncel sürüme taşındı', g.v === G.KAYIT_SURUMU);
     test('Göç: paket başı bonus → hesap başı (kullanılmış)', g.market.ilkBonus === true && !('ilkAlim' in g.market));
     test('Göç: işlenen işlemler korunur', !!g.market.islenen.eski1 && !!g.market.islenen.eski2);
     test('Göç: başlangıç paketi sahibine Kurucu logosu', g.logo.sahip.kurucu === true);
     test('Göç: tema ve zaman alanları', g.tema.secili === 'gece' && Number.isFinite(g.zaman.enIleri));
     test('Göç sonrası geçerli', G.kayitHatasi(g) === null, G.kayitHatasi(g));
+    // Sürüm 3: şirket geneli kasko → araç başına
+    const v2k = JSON.parse(JSON.stringify(s)); v2k.v = 2; v2k.ayar.kasko = true; v2k.arac.forEach(a => { delete a.kasko; delete a.don; }); v2k.hat = [{ id: 1, a: v2k.merkezIl, b: v2k.merkezIl, km: 1, qAB: [], qBA: [], yolda: [] }]; v2k.ikinciEl.forEach((x, i) => { x.kusur = i === 0 ? true : false; delete x.don; });
+    G.kayitDuzelt(v2k);
+    test('Göç v3: eski kasko açıksa tüm araçlar kaskolu', v2k.arac.every(a => a.kasko === true && a.don));
+    test('Göç v3: paket ve yük sigortası varsayılanı', v2k.ayar.kaskoPaket === 'standart' && v2k.ayar.yukSigorta === 'yok');
+    test('Göç v3: hatlara dengeli rota', v2k.hat[0].rota === 'dengeli');
+    test('Göç v3: eski kusur bayrağı türe çevrildi', v2k.ikinciEl[0].kusur === 'sasi' && v2k.ikinciEl[1].kusur === null);
+    const v2y = JSON.parse(JSON.stringify(s)); v2y.v = 2; v2y.ayar.kasko = false; G.kayitDuzelt(v2y);
+    test('Göç v3: eski kasko kapalıysa araçlar kaskosuz', v2y.arac.every(a => a.kasko === false));
     const v1b = JSON.parse(JSON.stringify(s)); v1b.v = 1; v1b.market = { ilkAlim: {}, islenen: {} };
     test('Göç: hiç alım yapmamış oyuncuda bonus açık', G.kayitDuzelt(v1b).market.ilkBonus === false);
     const isl = {}; for (let i = 0; i < 450; i++) isl['t' + i] = { z: i };

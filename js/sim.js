@@ -103,7 +103,7 @@
       gorev: null, basarim: {}, kredi: [],
       ist: { teslim: 0, gelir: 0, anlasma: 0, partner: 0, enYuksekGun: 0 },
       gunluk: null, gecmis: [], netSaatlik: 0,
-      ayar: { taseron: true, fiyat: 'normal', otoBakim: false, kasko: false, ses: true, titresim: true, bildirim: false },
+      ayar: { taseron: true, fiyat: 'normal', otoBakim: false, kasko: false, kaskoPaket: 'standart', yukSigorta: 'yok', rotaKar: true, ses: true, titresim: true, bildirim: false },
       yolLog: [],
       boost: { bitis: 0 }, kaplama: { secili: 'standart', sahip: { standart: true } },
       market: { reklamsiz: false, baslangic: false, patronBitis: 0, ilkBonus: false, islenen: {}, iade: {} },
@@ -129,7 +129,7 @@
     return { seviye, merkez: false, kuruldu: s.gun, dagQ: [], reklamBitis: 0, gunT: 0, gunG: 0, dunT: 0, dunG: 0, dunGelen: 0, gunGelen: 0 };
   }
   function aracEkle(s, tip, yer, ekstra) {
-    const a = Object.assign({ id: yeniId(s, 'arac'), tip, plaka: plakaUret(s, yer.t === 's' ? yer.il : s.merkezIl), yer, sofor: null, durum: 100, km: 0, yas: 0, ariza: 0, kaplama: s.kaplama.secili }, ekstra || {});
+    const a = Object.assign({ id: yeniId(s, 'arac'), tip, plaka: plakaUret(s, yer.t === 's' ? yer.il : s.merkezIl), yer, sofor: null, durum: 100, km: 0, yas: 0, ariza: 0, kaplama: s.kaplama.secili, kasko: !!s.ayar.kasko, don: {} }, ekstra || {});
     s.arac.push(a); return a;
   }
   function perEkle(s, k) { const p = Object.assign({ id: yeniId(s, 'per'), arac: null }, k); s.per.push(p); return p; }
@@ -277,6 +277,10 @@
     if (p.mem < 30) f *= 0.85;
     return f;
   }
+  const don = (a, k) => !!(a.don && a.don[k]);
+  G.etkinRota = (s, h) => (s.ayar.rotaKar !== false && (etkiCarpan(s, 'hiz', h.a) < 1 || etkiCarpan(s, 'hiz', h.b) < 1)) ? 'guvenli' : (G.ROTA[h.rota] ? h.rota : 'dengeli');
+  const aracHatHiz = (s, a, h) => G.ARAC[a.tip].hiz * etkiCarpan(s, 'hiz', h.a) * etkiCarpan(s, 'hiz', h.b) * G.ROTA[G.etkinRota(s, h)].hiz * (don(a, 'nav') ? 1.05 : 1) * (don(a, 'sinir') ? 0.97 : 1);
+  G.aracHatHiz = aracHatHiz;
   function aracCalisir(a) { return a.ariza <= 0 && !(a.mola > 0) && !a.teslim; }
   G.aracCalisir = aracCalisir;
   function durumCarpan(a) { return a.durum < 30 ? 0.6 : a.durum < 50 ? 0.85 : 1; }
@@ -286,7 +290,7 @@
     let k = 0;
     for (const a of (araclar || G.subedekiAraclar(s, il))) {
       const t = G.ARAC[a.tip]; if (!t.yerel || !aracCalisir(a)) continue;
-      k += t.kap * soforCarpan(s, a, pm) * durumCarpan(a);
+      k += t.kap * soforCarpan(s, a, pm) * durumCarpan(a) * (don(a, 'raf') ? 1.1 : 1);
     }
     return k * etkiCarpan(s, 'kapasite', il);
   };
@@ -297,7 +301,7 @@
     for (const a of araclar) {
       const t = G.ARAC[a.tip]; if (!t.hat || !aracCalisir(a)) continue;
       const f = soforCarpan(s, a, pm) * durumCarpan(a); if (!f) continue;
-      const hz = t.hiz * etkiCarpan(s, 'hiz', h.a) * etkiCarpan(s, 'hiz', h.b);
+      const hz = aracHatHiz(s, a, h);
       const tek = km / hz + 2;
       kap += t.hatKap * f / (2 * tek); hiz = hz; n++;
     }
@@ -309,6 +313,31 @@
 
   // ---- Sefer takibi (hat araçları) ----
   // Her hat aracı döngüsel sefer yapar: A'da yükleme (2 sa) → A→B yolculuk → B'de boşaltma/yükleme (2 sa) → B→A.
+  G.ekspertizUcret = ilan => Math.round(Math.max(G.EKSPERTIZ.min, ilan.fiyat * G.EKSPERTIZ.oran) / 100) * 100;
+  // Ekspertiz: ücret ödenir, ilanın gerçek durumu görünür. Kusur çıkarsa satıcı indirim yapar.
+  G.ekspertizYap = function (s, id) {
+    const ilan = s.ikinciEl.find(x => x.id === id); if (!ilan) return 'İlan kalmamış.'; if (ilan.eksp) return 'Bu araca zaten ekspertiz yapıldı.';
+    const u = G.ekspertizUcret(ilan); if (s.para < u) return 'Kasada yeterli para yok.';
+    G.giderEkle(s, 'diger', u); ilan.eksp = true;
+    if (ilan.kusur) { ilan.eskiFiyat = ilan.fiyat; ilan.fiyat = Math.round(ilan.fiyat * (1 - G.EKSPERTIZ.indirim) / 1000) * 1000; }
+    return { kusur: ilan.kusur === true ? 'sasi' : ilan.kusur, ucret: u };
+  };
+  G.donanimTak = function (s, aid, k) {
+    const a = s.arac.find(x => x.id === aid); const d = G.DONANIM[k]; if (!a || !d) return 'Geçersiz.';
+    if (d.yerel && !G.ARAC[a.tip].yerel) return `${d.ad} yalnızca şehir içi araçlara takılır.`;
+    a.don = a.don || {}; if (a.don[k]) return 'Bu donanım zaten takılı.';
+    const f = G.donanimFiyat(a.tip, k); if (s.para < f) return 'Kasada yeterli para yok.';
+    G.giderEkle(s, 'yatirim', f); a.don[k] = true; return null;
+  };
+  // Aynı donanımı uygun ve eksik olan tüm araçlara takar
+  G.topluDonanim = function (s, k, filtre) {
+    let n = 0, top = 0;
+    for (const a of s.arac) { if (filtre && !filtre(a)) continue; if (a.don && a.don[k]) continue; if (G.DONANIM[k].yerel && !G.ARAC[a.tip].yerel) continue; if (G.donanimTak(s, a.id, k)) break; n++; top += G.donanimFiyat(a.tip, k); }
+    return { n, top };
+  };
+  G._olayUygula = (s, a, id, p) => olayUygula(s, a, YOL_OLAY.find(o => o.id === id), p);
+  G._tazminatOde = (s, tutar, tur) => tazminatOde(s, tutar, tur);
+  G.kaskoAyarla = function (s, aid, acik) { const a = s.arac.find(x => x.id === aid); if (a) a.kasko = !!acik; };
   G.zaman = s => s.mutlak + (s.kalanSaat || 0);
   G.seferDurum = function (s, a) {
     if (a.yer.t !== 'h') return null;
@@ -317,7 +346,7 @@
     if (a.teslim) return { asama: 'teslim', metin: 'Teslimat bekleniyor', h };
     if (!a.sofor) return { asama: 'bekliyor', metin: 'Şoför bekliyor', h };
     if (a.ariza > 0) return { asama: 'arizali', metin: `Tamirde · ${Math.ceil(a.ariza)} sa`, h };
-    const hz = t.hiz * etkiCarpan(s, 'hiz', h.a) * etkiCarpan(s, 'hiz', h.b);
+    const hz = aracHatHiz(s, a, h); void t;
     const yol = h.km / hz; const dongu = 2 * yol + 4;
     const simdi = G.zaman(s); const u = (simdi + (a.id * 7.31) % dongu) % dongu;
     const yuk = Math.round(t.hatKap * clamp(h.util == null ? 0.6 : h.util, 0.05, 1) * durumCarpan(a));
@@ -341,10 +370,28 @@
     { id: 'yorgun', ikon: '😴', ad: 'Şoför yorgunluk molası', tur: 'gecikme', hat: 0.0025, kosul: (s, a, h, p) => p && p.mem < 45, mola: [2, 4], metin: 'Mutsuz ve yorgun şoför uzun mola verdi.' },
     { id: 'yakit', ikon: '⛽', ad: 'Mazot hırsızlığı', tur: 'onarim', hat: 0.0005, maliyet: a => G.ARAC[a.tip].yakitKm * rnd(200, 500), metin: 'Dinlenme tesisinde depodan mazot çekildi.' },
     { id: 'zincir', ikon: '❄️', ad: 'Karda mahsur kaldı', tur: 'gecikme', hat: 0.006, kosul: (s, a, h) => h && (etkiCarpan(s, 'hiz', h.a) < 1 || etkiCarpan(s, 'hiz', h.b) < 1), mola: [4, 8], metin: 'Yol açılana kadar araç bekledi.' },
+    { id: 'hirsiz', ikon: '🕵️', ad: 'Kargo hırsızlığı', tur: 'yuk', hat: 0.0004, maliyet: a => Math.round(G.ARAC[a.tip].hatKap * rnd(0.05, 0.15)) * 300, metin: 'Mola yerinde araçtan koli çalındı; müşterilere tazminat ödendi.' },
     { id: 'tesekkur', ikon: '🌟', ad: 'Müşteri teşekkür etti', tur: 'iyi', yerel: 0.0012, metin: 'Güler yüzlü teslimat sosyal medyada övüldü. İtibar +0,5' },
     { id: 'bahsis', ikon: '💵', ad: 'Hızlı teslimat primi', tur: 'iyi', hat: 0.0008, maliyet: a => -Math.round(G.ARAC[a.tip].hatKap * 12), metin: 'Acil sevkiyatı erken teslim ettiği için müşteri prim ödedi.' }
   ];
   G.YOL_OLAY = YOL_OLAY;
+  // Donanımın olay olasılığına etkisi
+  const DON_ETKI = {
+    trafik: a => don(a, 'nav') ? 0.5 : 1,
+    radar: a => don(a, 'sinir') ? 0.1 : 1,
+    kaza: a => don(a, 'sinir') ? 0.75 : 1,
+    zincir: a => don(a, 'kis') ? 0.3 : 1,
+    lastik: a => don(a, 'kis') ? 0.7 : 1,
+    yakit: a => don(a, 'kam') ? 0.2 : 1,
+    hirsiz: a => don(a, 'kam') ? 0.4 : 1,
+    park: a => don(a, 'kam') ? 0.7 : 1
+  };
+  G.yukSigortaKapsam = (s, tur) => { const y = s.ayar.yukSigorta || 'yok'; return y === 'tum' ? 0.9 : y === 'hassas' && tur === 'hassas' ? 0.9 : 0; };
+  // Tazminatı yük sigortasıyla paylaştırır; şirketin ödediği tutarı döndürür
+  function tazminatOde(s, tutar, tur) {
+    const k = G.yukSigortaKapsam(s, tur); const sig = Math.round(tutar * k);
+    G.giderEkle(s, 'tazminat', tutar - sig); s.gunluk.yukSig = (s.gunluk.yukSig || 0) + sig; return { odenen: tutar - sig, sigorta: sig };
+  }
   function yolOlaylari(s, pm, mesai) {
     for (const a of s.arac) {
       if (!a.sofor || a.ariza > 0 || a.mola > 0 || a.teslim || a.yer.t === 'g') continue;
@@ -357,6 +404,8 @@
         if (o.kosul && !o.kosul(s, a, h, p)) continue;
         if (o.sofor) olas *= o.sofor(p);
         if (o.tur === 'onarim' && a.durum < 50) olas *= 1.5;
+        if (h && (o.tur === 'onarim' || o.tur === 'ceza' || o.tur === 'yuk') && o.id !== 'park') olas *= G.ROTA[G.etkinRota(s, h)].risk;
+        olas *= DON_ETKI[o.id] ? DON_ETKI[o.id](a) : 1;
         if (R() >= olas) continue;
         olayUygula(s, a, o, p);
         break;
@@ -365,10 +414,17 @@
   }
   function olayUygula(s, a, o, p) {
     let tutar = o.maliyet ? Math.round(o.maliyet(a) / 10) * 10 : 0;
-    let kasko = 0;
-    if (tutar > 0 && o.tur === 'onarim' && s.ayar.kasko) { kasko = Math.round(tutar * 0.8); tutar -= kasko; }
-    if (tutar > 0) G.giderEkle(s, o.tur === 'ceza' ? 'ceza' : 'bakim', tutar);
+    let kasko = 0, yukSig = 0, yukKayip = 0;
+    if (o.kaza && don(a, 'kam')) tutar = Math.round(tutar * 0.8);
+    if (tutar > 0 && o.tur === 'onarim' && a.kasko) {
+      const pk = G.KASKO[s.ayar.kaskoPaket] || G.KASKO.standart;
+      kasko = Math.max(0, Math.round(Math.max(0, tutar - pk.muafiyet) * pk.kapsam)); tutar -= kasko;
+    }
+    if (o.tur === 'yuk') { const r = tazminatOde(s, tutar, 'kayip'); yukSig = r.sigorta; tutar = r.odenen; }
+    else if (tutar > 0) G.giderEkle(s, o.tur === 'ceza' ? 'ceza' : 'bakim', tutar);
     else if (tutar < 0) G.gelirEkle(s, 'diger', -tutar);
+    // Şehirlerarası kazada yükün bir kısmı hasar görür
+    if (o.kaza && a.yer.t === 'h') { const k = Math.round(G.ARAC[a.tip].hatKap * rnd(0.05, 0.2)) * 300; const r = tazminatOde(s, k, 'kayip'); yukKayip = r.odenen; yukSig += r.sigorta; }
     if (o.mola) { a.mola = rint(o.mola[0], o.mola[1]); a.molaNeden = o.ad; }
     if (o.ariza) a.ariza = rint(o.ariza[0], o.ariza[1]);
     if (o.kaza) {
@@ -377,10 +433,11 @@
       s.itibar = clamp(s.itibar - 0.5, 5, 100);
     }
     if (o.id === 'tesekkur') s.itibar = clamp(s.itibar + 0.5, 5, 100);
-    s.gunluk.olay++; s.gunluk.olayTutar += Math.max(0, tutar);
-    const kayit = { g: s.gun, sa: s.saat, id: o.id, ikon: o.ikon, ad: o.ad, plaka: a.plaka, arac: a.id, sofor: p ? p.ad : '', tutar, kasko, metin: o.metin, tur: o.tur };
+    s.gunluk.olay++; s.gunluk.olayTutar += Math.max(0, tutar) + yukKayip;
+    const kayit = { g: s.gun, sa: s.saat, id: o.id, ikon: o.ikon, ad: o.ad, plaka: a.plaka, arac: a.id, sofor: p ? p.ad : '', tutar: tutar + yukKayip, kasko, yukSig, metin: o.metin, tur: o.tur };
     s.yolLog.unshift(kayit); if (s.yolLog.length > 80) s.yolLog.length = 80;
-    if (o.kaza || tutar >= 20000) bildir(s, 'uyari', `${o.ikon} ${a.plaka}: ${o.ad}${tutar > 0 ? ' · ' + G.para(tutar) : ''}${kasko ? ' (kasko ' + G.para(kasko) + ' ödedi)' : ''}`);
+    const top = tutar + yukKayip;
+    if (o.kaza || top >= 20000) bildir(s, 'uyari', `${o.ikon} ${a.plaka}: ${o.ad}${top > 0 ? ' · ' + G.para(top) : ''}${kasko ? ' (kasko ' + G.para(kasko) + ' ödedi)' : ''}${yukSig ? ' (yük sigortası ' + G.para(yukSig) + ' ödedi)' : ''}`);
   }
 
   // ---- Yönlendirme (hat ağı üzerinde en kısa yol) ----
@@ -542,7 +599,7 @@
         if (!aracCalisir(a) || !a.sofor) continue;
         const t = G.ARAC[a.tip];
         const p = pm.get(a.sofor);
-        const yk = t.yakitKm * t.hiz * Math.max(0.15, util) * (p && p.ozellik === 'tutumlu' ? 0.9 : 1) * etkiCarpan(s, 'yakit');
+        const yk = t.yakitKm * t.hiz * Math.max(0.15, util) * (p && p.ozellik === 'tutumlu' ? 0.9 : 1) * etkiCarpan(s, 'yakit') * G.ROTA[G.etkinRota(s, ht)].yakit * (don(a, 'kit') ? 0.9 : 1);
         hatYakit += yk; a.km += t.hiz * Math.max(0.15, util);
         a.durum = Math.max(0, a.durum - t.asinma / 24 * (0.3 + util) * (p && p.ozellik === 'tamirci' ? 0.7 : 1));
       }
@@ -592,7 +649,7 @@
           // hassas hasar
           const hasarOlas = 0.03 * (1 - (dikkat - 50) / 60);
           const hasar = x.nh * Math.max(0.002, hasarOlas);
-          if (hasar > 0) { s.gunluk.hasar += hasar; G.giderEkle(s, 'tazminat', hasar * 300); }
+          if (hasar > 0) { s.gunluk.hasar += hasar; tazminatOde(s, hasar * 300, 'hassas'); }
         }
         xpEkle(s, tes);
         util = clamp(tes / saatlik, 0, 1);
@@ -604,7 +661,7 @@
         const t = G.ARAC[a.tip]; if (!t.yerel) continue;
         const p = pm.get(a.sofor);
         const u = Math.max(0.2, util);
-        G.giderEkle(s, 'yakit', t.yakitGun / MESAI_SAAT * u * (p && p.ozellik === 'tutumlu' ? 0.9 : 1) * etkiCarpan(s, 'yakit'));
+        G.giderEkle(s, 'yakit', t.yakitGun / MESAI_SAAT * u * (p && p.ozellik === 'tutumlu' ? 0.9 : 1) * etkiCarpan(s, 'yakit') * (don(a, 'kit') ? 0.9 : 1));
         a.km += 10 * u;
         a.durum = Math.max(0, a.durum - t.asinma / MESAI_SAAT * (0.3 + u) * (p && p.ozellik === 'tamirci' ? 0.7 : 1));
       }
@@ -613,9 +670,11 @@
     // 4) Sabit giderler (saatlik)
     let maas = 0; for (const p of s.per) maas += p.maas; G.giderEkle(s, 'maas', maas / 24 * etkiCarpan(s, 'maas'));
     let kira = 0; for (const il of subeler) kira += G.subeKira(s, il); G.giderEkle(s, 'kira', kira / 24);
-    let sig = 0; for (const a of s.arac) sig += G.ARAC[a.tip].fiyat * (s.ayar.kasko ? 0.0007 : 0.0003); G.giderEkle(s, 'sigorta', sig / 24);
+    const kpPrim = (G.KASKO[s.ayar.kaskoPaket] || G.KASKO.standart).prim;
+    let sig = 0; for (const a of s.arac) sig += G.ARAC[a.tip].fiyat * (G.TRAFIK_SIGORTA + (a.kasko ? kpPrim : 0)); G.giderEkle(s, 'sigorta', sig / 24);
     const saatGelir = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0) - gelirBas;
     if (saatGelir > 0) G.giderEkle(s, 'yonetim', saatGelir * G.yonetimOran(s));
+    const ysOran = (G.YUK_SIGORTA[s.ayar.yukSigorta] || G.YUK_SIGORTA.yok).oran; if (saatGelir > 0 && ysOran) G.giderEkle(s, 'sigorta', saatGelir * ysOran);
 
     // 4b) Yol olayları
     yolOlaylari(s, pm, mesai);
@@ -626,7 +685,7 @@
       if (a.mola > 0) { a.mola -= 1; if (a.mola <= 0) { a.mola = 0; a.molaNeden = null; } }
       if (a.ariza > 0) { a.ariza -= 1; if (a.ariza <= 0) { a.ariza = 0; bildir(s, 'tamam', `${a.plaka} tamirden çıktı.`); } continue; }
       if (s.ayar.otoBakim && s.seviye >= 3 && a.durum < 50) { const m = G.bakimMaliyet(a); if (s.para > m) { G.giderEkle(s, 'bakim', m); a.durum = 100; } }
-      if (a.durum < 35 && a.sofor && R() < 0.02 * (35 - a.durum) / 35) {
+      if (a.durum < 35 && a.sofor && R() < 0.02 * (35 - a.durum) / 35 * (a.zayif ? 2 : 1)) {
         a.ariza = rint(8, 24); a.durum = Math.max(a.durum, 20);
         bildir(s, 'uyari', `${a.plaka} (${G.ARAC[a.tip].ad}) arıza yaptı. Tamir ${a.ariza} saat sürecek.`);
       }
@@ -781,7 +840,9 @@
     for (let i = 0; i < n; i++) {
       const tip = sec(tipler); const yas = rint(120, 1500); const durum = rint(40, 90);
       const deger = G.ARAC[tip].fiyat * 0.85 * Math.pow(0.997, yas) * (0.5 + durum / 200);
-      s.ikinciEl.push({ id: yeniId(s, 'ilan'), tip, yas, durum, km: Math.round(yas * rnd(60, 160)), fiyat: Math.round(deger * rnd(0.72, 0.95) / 1000) * 1000, kusur: R() < 0.15, sehir: sec(G.ILLER).name });
+      const kusur = R() < 0.15 ? sec(['motor', 'sasi', 'km']) : null; const dn = {};
+      for (const k of Object.keys(G.DONANIM)) if ((!G.DONANIM[k].yerel || G.ARAC[tip].yerel) && R() < 0.15) dn[k] = true;
+      s.ikinciEl.push({ id: yeniId(s, 'ilan'), tip, yas, durum, km: Math.round(yas * rnd(60, 160)), fiyat: Math.round(deger * rnd(0.72, 0.95) / 1000) * 1000, kusur, don: dn, sehir: sec(G.ILLER).name });
     }
   }
   G.ikinciElYenile = ikinciElYenile;
@@ -821,7 +882,7 @@
     if (s.hat.some(h => (h.a === a && h.b === b) || (h.a === b && h.b === a))) return 'Bu iki şehir arasında zaten hat var.';
     const m = G.hatKurmaMaliyet(s, a, b); if (s.para < m) return 'Kasada yeterli para yok.';
     G.giderEkle(s, 'yatirim', m);
-    const h = { id: yeniId(s, 'hat'), a, b, km: Math.round(G.km(a, b)), qAB: [], qBA: [], yolda: [] };
+    const h = { id: yeniId(s, 'hat'), a, b, km: Math.round(G.km(a, b)), qAB: [], qBA: [], yolda: [], rota: 'dengeli' };
     s.hat.push(h); yonlendirmeKur(s); gorevIlerle(s, 'hat', 1); basarimKontrol(s); return h;
   };
   G.hatKapat = function (s, id) {
@@ -871,11 +932,12 @@
     } else if (!t.hat) return `${t.ad} hatlarda kullanılamaz.`;
     if (s.para < ilan.fiyat) return 'Kasada yeterli para yok.';
     G.giderEkle(s, 'yatirim', ilan.fiyat);
-    const a = aracEkle(s, ilan.tip, Object.assign({}, yer), { yas: ilan.yas, durum: ilan.kusur ? Math.max(15, ilan.durum - 25) : ilan.durum, km: ilan.km, ikinciEl: true });
+    const k = ilan.kusur === true ? 'sasi' : ilan.kusur;
+    const a = aracEkle(s, ilan.tip, Object.assign({}, yer), { yas: ilan.yas + (k === 'km' ? 200 : 0), durum: k === 'sasi' ? Math.max(15, ilan.durum - 25) : ilan.durum, km: ilan.km * (k === 'km' ? 2 : 1), ikinciEl: true, zayif: k === 'motor', don: Object.assign({}, ilan.don || {}) });
     const bos = s.per.find(p => !p.arac && p.rol === t.rol); if (bos) ata(s, bos, a);
     s.ikinciEl = s.ikinciEl.filter(x => x.id !== id);
     gorevIlerle(s, 'arac', 1); basarimKontrol(s);
-    return { arac: a, kusur: ilan.kusur };
+    return { arac: a, kusur: k || null, biliniyor: !!ilan.eksp };
   };
   G.aracSat = function (s, id) {
     const a = s.arac.find(x => x.id === id); if (!a) return 0;
@@ -1238,7 +1300,7 @@
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
   // ================== Kayıt doğrulama ve sürüm göçü ==================
-  G.KAYIT_SURUMU = 2;
+  G.KAYIT_SURUMU = 3;
   // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
   G.kayitHatasi = function (s) {
     if (!s || typeof s !== 'object') return 'nesne değil';
@@ -1275,6 +1337,14 @@
       if (m.baslangic) s.logo.sahip.kurucu = true;
       s.tema = s.tema || { secili: 'gece', sahip: { gece: true } };
       s.zaman = { enIleri: Math.max(Date.now(), s.sonAktif || 0), geriSayi: 0 };
+    },
+    3: function (s) {
+      // Kasko şirket genelinden araç başına geçti; eski ayar açıksa tüm araçlar kaskolu
+      const acik = !!(s.ayar && s.ayar.kasko);
+      (s.arac || []).forEach(a => { a.kasko = acik; a.don = a.don || {}; });
+      s.ayar = Object.assign({}, s.ayar, { kaskoPaket: 'standart', yukSigorta: 'yok', rotaKar: true });
+      (s.hat || []).forEach(h => { h.rota = h.rota || 'dengeli'; });
+      (s.ikinciEl || []).forEach(x => { if (x.kusur === true) x.kusur = 'sasi'; else if (!x.kusur) x.kusur = null; x.don = x.don || {}; });
     }
   };
 
@@ -1283,7 +1353,7 @@
     const v = Number.isInteger(s.v) ? s.v : 1;
     for (let i = v + 1; i <= G.KAYIT_SURUMU; i++) if (GOC[i]) GOC[i](s);
     if (v < G.KAYIT_SURUMU) s.v = G.KAYIT_SURUMU;
-    s.ayar = Object.assign({ taseron: true, fiyat: 'normal', otoBakim: false, ses: true, titresim: true, bildirim: false }, s.ayar || {});
+    s.ayar = Object.assign({ taseron: true, fiyat: 'normal', otoBakim: false, ses: true, titresim: true, bildirim: false, kasko: false, kaskoPaket: 'standart', yukSigorta: 'yok', rotaKar: true }, s.ayar || {});
     s.market = Object.assign({ reklamsiz: false, baslangic: false, patronBitis: 0, ilkBonus: false, islenen: {}, iade: {} }, s.market || {});
     s.odul = Object.assign({ girisTarih: '', girisSira: 0, carkTarih: '', carkReklamTarih: '' }, s.odul || {});
     s.reklam = Object.assign({ tarih: '', sayi: 0, sonGecis: 0 }, s.reklam || {});
