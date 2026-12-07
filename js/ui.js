@@ -750,7 +750,7 @@
     const g = S.gunluk; const gelir = Object.values(g.gelir).reduce((a, b) => a + b, 0);
     const gider = Object.entries(g.gider).reduce((a, [k, v]) => a + (k === 'yatirim' ? 0 : v), 0);
     const dun = S.gecmis[S.gecmis.length - 1];
-    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yatirim: 'Yatırım', diger2: 'Diğer' };
+    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yatirim: 'Yatırım', diger2: 'Diğer' };
     const lim = G.krediLimit(S); const borc = S.kredi.reduce((t, k) => t + k.kalan, 0);
     return `<h2>Finans</h2>
       <div class="kart"><div class="izgara">
@@ -766,6 +766,7 @@
         <div class="sat"><b>İşletme kârı</b><b class="${gelir - gider >= 0 ? 'ok' : 'bad'}">${P(gelir - gider)}</b></div>
         ${g.gider.yatirim ? `<div class="sat"><span class="kucuk">Yatırımlar (araç, şube, hat)</span><span class="kucuk">-${P(g.gider.yatirim)}</span></div>` : ''}
       </div>
+      ${G.yonetimOran(S) > 0 ? `<p class="kucuk">Genel yönetim gideri: şirket büyüdükçe merkez ofis, muhasebe ve koordinasyon masrafı artar. Şu anki oran: teslimat gelirinin ${yuzde(G.yonetimOran(S))} kadarı (her yeni şube +%0,4, en fazla %35).</p>` : ''}
       <h3>Grafikler</h3>
       ${finansGrafikleri()}
       ${dun ? `<div class="kart liste"><div class="sat"><span>Dün teslim</span><b>${N(dun.teslim)}</b></div><div class="sat"><span>Dün gecikme</span><b>${dun.teslim ? yuzde(dun.gec / dun.teslim) : '-'}</b></div><div class="sat"><span>Taşerona giden</span><b>${N(dun.partner)}</b></div><div class="sat"><span>Kapasite yetmediği için kaçan</span><b class="${dun.kacan ? 'warn' : ''}">${N(dun.kacan || 0)}</b></div></div>` : ''}
@@ -965,7 +966,7 @@
     const et = g.map(x => x.gun);
     const dun = g[g.length - 1].detay;
     const gelirP = [{ ad: 'Teslimat', v: dun.gelir.teslim, renk: '#22c55e' }, { ad: 'Taşeron payı', v: dun.gelir.partner, renk: '#f59e0b' }, { ad: 'Kurumsal', v: dun.gelir.anlasma, renk: '#38bdf8' }, { ad: 'Diğer', v: dun.gelir.diger, renk: '#a855f7' }];
-    const giderAd = { maas: ['Maaşlar', '#ef4444'], yakit: ['Yakıt', '#f97316'], kira: ['Kiralar', '#eab308'], bakim: ['Bakım ve onarım', '#84cc16'], sigorta: ['Sigorta', '#06b6d4'], faiz: ['Faiz', '#8b5cf6'], ceza: ['Cezalar', '#ec4899'], tazminat: ['Tazminat', '#f43f5e'], diger: ['Diğer', '#94a3b8'] };
+    const giderAd = { maas: ['Maaşlar', '#ef4444'], yakit: ['Yakıt', '#f97316'], kira: ['Kiralar', '#eab308'], bakim: ['Bakım ve onarım', '#84cc16'], sigorta: ['Sigorta', '#06b6d4'], faiz: ['Faiz', '#8b5cf6'], ceza: ['Cezalar', '#ec4899'], tazminat: ['Tazminat', '#f43f5e'], yonetim: ['Genel yönetim', '#64748b'], diger: ['Diğer', '#94a3b8'] };
     const giderP = Object.entries(dun.gider).filter(([k]) => k !== 'yatirim' && giderAd[k]).map(([k, v]) => ({ ad: giderAd[k][0], v, renk: giderAd[k][1] }));
     const topGelir = gelirP.reduce((t, p) => t + p.v, 0), topGider = giderP.reduce((t, p) => t + p.v, 0);
     const ort7 = g.slice(-7).reduce((t, x) => t + x.net, 0) / Math.min(7, g.length);
@@ -1075,7 +1076,7 @@
     const zam = son.reduce((t, g) => t + g.teslim, 0) ? 1 - son.reduce((t, g) => t + g.gec, 0) / son.reduce((t, g) => t + g.teslim, 0) : 1;
     const enIyi = son.reduce((m, g) => (!m || g.net > m.net ? g : m), null);
     const dun = S.gecmis[S.gecmis.length - 1];
-    const giderAd = { maas: 'Maaş', yakit: 'Yakıt', kira: 'Kira', bakim: 'Bakım', sigorta: 'Sigorta', faiz: 'Faiz', ceza: 'Ceza', tazminat: 'Tazminat', diger: 'Diğer' };
+    const giderAd = { maas: 'Maaş', yakit: 'Yakıt', kira: 'Kira', bakim: 'Bakım', sigorta: 'Sigorta', faiz: 'Faiz', ceza: 'Ceza', tazminat: 'Tazminat', yonetim: 'Genel yönetim', diger: 'Diğer' };
     let giderHTML = '<div class="kucuk">Henüz tamamlanmış gün yok.</div>';
     if (dun && dun.detay) {
       const gd = dun.detay.gider; const top = Object.keys(giderAd).reduce((t, k) => t + (gd[k] || 0), 0) || 1;

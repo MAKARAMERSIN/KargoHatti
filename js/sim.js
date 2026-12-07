@@ -34,6 +34,8 @@
     for (let j = 0; j < N; j++) W[i][j] /= top;
   }
   G.km = (a, b) => KM[IX[a]][IX[b]];
+  // Ekonomi denge ayarları (tools/denge.js ile ölçülür)
+  const DENGE = G.DENGE = { subeTaban: 350000, subePop: 0.8, subeDog: 0.1, subeKare: 0.008, yonetimSube: 0.004, yonetimTavan: 0.35, xpTaban: 400, xpUs: 2.8, xpKirilma: 10, xpEk: 0.05 };
   const popOlcek = il => clamp(Math.pow(G.IL[il].pop / 1e6, 0.7), 0.3, 12);
   G.popOlcek = popOlcek;
   const sehirlerArasiFiyat = km => 220 + 0.1 * km;
@@ -141,7 +143,7 @@
   function gunlukSifirla(s) {
     s.gunluk = {
       gelir: { teslim: 0, partner: 0, anlasma: 0, diger: 0 },
-      gider: { maas: 0, yakit: 0, kira: 0, bakim: 0, sigorta: 0, faiz: 0, ceza: 0, tazminat: 0, yatirim: 0, diger: 0 },
+      gider: { maas: 0, yakit: 0, kira: 0, bakim: 0, sigorta: 0, faiz: 0, ceza: 0, tazminat: 0, yonetim: 0, yatirim: 0, diger: 0 },
       teslim: 0, gec: 0, partner: 0, hasar: 0, gelen: 0, kacan: 0, olay: 0, olayTutar: 0
     };
   }
@@ -189,14 +191,17 @@
   G.subeSayisi = s => Object.keys(s.sube).length;
   G.maxSube = s => Math.min(81, 2 + 2 * s.seviye);
   G.maxAnlasma = s => 1 + Math.floor(s.seviye / 3);
-  G.xpGerek = L => Math.round(400 * Math.pow(L, 2.8));
+  G.xpGerek = L => Math.round(DENGE.xpTaban * Math.pow(L, DENGE.xpUs) * (1 + Math.max(0, L - DENGE.xpKirilma) * DENGE.xpEk));
   G.subedekiAraclar = (s, il) => s.arac.filter(a => a.yer.t === 's' && a.yer.il === il);
   G.hattakiAraclar = (s, id) => s.arac.filter(a => a.yer.t === 'h' && a.yer.id === id);
   G.garajdakiler = s => s.arac.filter(a => a.yer.t === 'g');
   G.subeAracSiniri = b => G.SUBE_ARAC_SINIRI[b.seviye];
   G.aracDeger = a => G.ARAC[a.tip].fiyat * 0.85 * Math.pow(0.997, a.yas) * (0.5 + a.durum / 200);
   G.bakimMaliyet = a => Math.round(G.ARAC[a.tip].fiyat * 0.0015 * (100 - a.durum));
-  G.subeAcmaMaliyet = (s, il) => Math.round(350000 * Math.pow(Math.max(0.5, popOlcek(il)), 0.8) * (1 + 0.12 * G.subeSayisi(s)) / 1000) * 1000;
+  // Şube sayısı arttıkça yeni şube pahalılaşır (ruhsat, kadro, yerel rekabet). Büyük şehirler daha pahalı.
+  G.subeAcmaMaliyet = (s, il) => { const n = G.subeSayisi(s); return Math.round(DENGE.subeTaban * Math.pow(Math.max(0.5, popOlcek(il)), DENGE.subePop) * (1 + DENGE.subeDog * n + DENGE.subeKare * n * n) / 1000) * 1000; };
+  // Genel yönetim gideri: ağ büyüdükçe koordinasyon maliyeti gelirden artan bir pay alır.
+  G.yonetimOran = s => Math.min(DENGE.yonetimTavan, DENGE.yonetimSube * Math.max(0, G.subeSayisi(s) - 2));
   G.subeYukseltMaliyet = (s, il) => { const b = s.sube[il]; if (b.seviye >= 5) return 0; return Math.round(500000 * Math.pow(Math.max(0.5, popOlcek(il)), 0.7) * G.SUBE_YUKSELT_KAT[b.seviye + 1] / 1000) * 1000; };
   G.merkezMaliyet = (s, il) => Math.round(6e6 * Math.pow(Math.max(0.6, popOlcek(il)), 0.6) / 1000) * 1000;
   G.subeKira = (s, il) => 1800 * s.sube[il].seviye * Math.sqrt(popOlcek(il)) * (s.sube[il].merkez ? 3 : 1);
@@ -406,6 +411,7 @@
     if (!s._yol) yonlendirmeKur(s);
     const h = s.saat;
     const gc = G.gelirCarpan(s) * G.fiyatCarpan(s);
+    const gelirBas = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0);
     const subeler = Object.keys(s.sube);
     // Bu saat için önbellek: kişiler, şube/hat araç grupları, kapasiteler
     const pm = new Map(s.per.map(p => [p.id, p]));
@@ -582,6 +588,8 @@
     let maas = 0; for (const p of s.per) maas += p.maas; G.giderEkle(s, 'maas', maas / 24 * etkiCarpan(s, 'maas'));
     let kira = 0; for (const il of subeler) kira += G.subeKira(s, il); G.giderEkle(s, 'kira', kira / 24);
     let sig = 0; for (const a of s.arac) sig += G.ARAC[a.tip].fiyat * (s.ayar.kasko ? 0.0007 : 0.0003); G.giderEkle(s, 'sigorta', sig / 24);
+    const saatGelir = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0) - gelirBas;
+    if (saatGelir > 0) G.giderEkle(s, 'yonetim', saatGelir * G.yonetimOran(s));
 
     // 4b) Yol olayları
     yolOlaylari(s, pm, mesai);
