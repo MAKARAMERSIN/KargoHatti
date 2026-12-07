@@ -20,7 +20,7 @@ platform :ios do
 
     # Paket kimliği Apple'da kayıtlı değilse kaydet
     unless Spaceship::ConnectAPI::BundleId.find(bundle_id)
-      Spaceship::ConnectAPI::BundleId.create(name: "Kargo Hattı", identifier: bundle_id, platform: "IOS")
+      Spaceship::ConnectAPI::BundleId.create(name: "Kargo Hatti", identifier: bundle_id, platform: "IOS")
       UI.message("Paket kimliği kaydedildi: #{bundle_id}")
     end
 
