@@ -96,14 +96,35 @@
   };
 
   // Elmasla alınanlar
+  // Elmasla alınabilenler: kozmetik ve sınırlı hızlandırmalar. Doğrudan oyun parası veya gelir çarpanı satılmaz.
   G.ELMAS_MARKET = [
-    { id: 'boost60', ad: '1 saat 2 kat gelir', aciklama: 'Gerçek zamanlı 60 dakika boyunca tüm teslimat gelirleri 2 kat.', gem: 40 },
-    { id: 'boost240', ad: '4 saat 2 kat gelir', aciklama: 'Gerçek zamanlı 4 saat boyunca tüm teslimat gelirleri 2 kat.', gem: 120 },
-    { id: 'para', ad: 'Kasa takviyesi', aciklama: 'Anında 3 saatlik kazanç kadar para.', gem: 30 },
-    { id: 'bakim', ad: 'Tüm filoya bakım', aciklama: 'Bütün araçlar anında %100 duruma gelir.', gem: 15 },
-    { id: 'aday', ad: 'Yeni aday listesi', aciklama: 'İş başvurusu listesini hemen yeniler.', gem: 3 },
-    { id: 'ilan', ad: 'Yeni ikinci el ilanları', aciklama: 'İkinci el pazarını hemen yeniler.', gem: 3 }
+    { id: 'bakim', ad: 'Tüm filoya bakım', aciklama: 'Bütün araçlar anında %100 duruma gelir.', gem: 15, gunluk: 1 },
+    { id: 'tamir', ad: 'Acil tamir ekibi', aciklama: 'Tamirdeki ve moladaki tüm araçlar hemen işe döner.', gem: 10, gunluk: 2 },
+    { id: 'aday', ad: 'Yeni aday listesi', aciklama: 'İş başvurusu listesini hemen yeniler.', gem: 3, gunluk: 5 },
+    { id: 'ilan', ad: 'Yeni ikinci el ilanları', aciklama: 'İkinci el pazarını hemen yeniler.', gem: 3, gunluk: 5 }
   ];
+  // Şirket logoları (üst çubukta görünür). fiyat: elmas; -1: satılmaz, özel yolla gelir.
+  G.LOGO = {
+    kutu: { ad: 'Koli', simge: '📦', fiyat: 0 },
+    kamyon: { ad: 'Kamyon', simge: '🚚', fiyat: 40 },
+    yildiz: { ad: 'Yıldız', simge: '⭐', fiyat: 60 },
+    roket: { ad: 'Roket', simge: '🚀', fiyat: 80 },
+    simsek: { ad: 'Şimşek', simge: '⚡', fiyat: 80 },
+    tac: { ad: 'Taç', simge: '👑', fiyat: 150 },
+    kurucu: { ad: 'Kurucu', simge: '🏅', fiyat: -1, ozel: 'Başlangıç Paketiyle gelir' },
+    patron: { ad: 'Patron', simge: '🎩', fiyat: -1, patron: true, ozel: 'Patron Kartı aktifken kullanılır' }
+  };
+  // Harita temaları: yalnızca görünüm, oyun etkisi yok.
+  G.TEMA = {
+    gece: { ad: 'Gece Mavisi', renk: '#1d2b48', fiyat: 0 },
+    gunduz: { ad: 'Gündüz', renk: '#3b5b7a', fiyat: 80 },
+    bozkir: { ad: 'Bozkır', renk: '#5a4a30', fiyat: 80 },
+    orman: { ad: 'Orman', renk: '#1f4a35', fiyat: 100 },
+    patron: { ad: 'Altın Gece', renk: '#3a3220', fiyat: -1, patron: true, ozel: 'Patron Kartı aktifken kullanılır' }
+  };
+  G.PATRON_GUNLUK_GEM = 15;
+  // Başlangıç Paketi: ağırlıklı kozmetik, küçük sermaye desteği. Yalnızca oyunun ilk döneminde gösterilir.
+  G.BASLANGIC_PAKET = { gem: 250, para: 250000, kaplama: 'lacivert', logo: 'kurucu', gosterGun: 14, gosterSeviye: 6 };
 
   G.BOLGE = {
     marmara: 'Marmara', ege: 'Ege', akdeniz: 'Akdeniz', 'ic-anadolu': 'İç Anadolu',

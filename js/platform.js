@@ -18,24 +18,61 @@
   G.P = P;
 
   // ---------------- Kayıt ----------------
-  const ANAHTAR = 'kargohatti_kayit_v1';
+  // Ana kayıt + son sağlam kaydın yedeği. Yazmadan önce doğrulanır; bozuk durum asla yazılmaz.
+  // Okurken: ana kayıt → yedek. İkisi de bozuksa ham metin ayrı bir anahtara saklanır, üzerine yazılmaz.
+  const ANAHTAR = 'kargohatti_kayit_v1', YEDEK = 'kargohatti_yedek_v1', BOZUK = 'kargohatti_bozuk';
+  const YEDEK_ARALIK = 60e3;
   const yuvarla = (k, v) => (k && k[0] === '_') ? undefined : (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v);
+  async function oku(anahtar) {
+    const sonuc = [];
+    try { const pr = P('Preferences'); if (pr) { const r = await pr.get({ key: anahtar }); if (r && r.value) sonuc.push(r.value); } } catch (e) { /* yoksay */ }
+    try { const m = localStorage.getItem(anahtar); if (m) sonuc.push(m); } catch (e) { /* yoksay */ }
+    return sonuc;
+  }
+  async function yaz(anahtar, metin) {
+    let tamam = false;
+    try { localStorage.setItem(anahtar, metin); tamam = true; } catch (e) { /* kota */ }
+    try { const pr = P('Preferences'); if (pr) { await pr.set({ key: anahtar, value: metin }); tamam = true; } } catch (e) { /* yoksay */ }
+    return tamam;
+  }
+  function cozumle(metin) {
+    let s; try { s = JSON.parse(metin); } catch (e) { return null; }
+    return G.kayitHatasi(s) ? null : s;
+  }
+  let sonIyiMetin = null, sonYedekZaman = 0, yaziyor = Promise.resolve();
   G.Depo = {
+    durum: 'yok', // 'ana' | 'yedek' | 'yok' | 'bozuk'
     async yukle() {
-      let metin = null;
-      try { const pr = P('Preferences'); if (pr) { const r = await pr.get({ key: ANAHTAR }); metin = r && r.value; } } catch (e) { /* yoksay */ }
-      if (!metin) { try { metin = localStorage.getItem(ANAHTAR); } catch (e) { /* yoksay */ } }
-      if (!metin) return null;
-      try { return JSON.parse(metin); } catch (e) { return null; }
+      for (const [anahtar, ad] of [[ANAHTAR, 'ana'], [YEDEK, 'yedek']]) {
+        for (const metin of await oku(anahtar)) {
+          const s = cozumle(metin);
+          if (s) { G.Depo.durum = ad; sonIyiMetin = metin; return s; }
+        }
+      }
+      const ham = (await oku(ANAHTAR))[0] || (await oku(YEDEK))[0];
+      if (ham) { await yaz(BOZUK + '_' + Date.now(), ham); G.Depo.durum = 'bozuk'; } else G.Depo.durum = 'yok';
+      return null;
     },
-    async kaydet(s) {
-      const metin = JSON.stringify(s, yuvarla);
-      try { localStorage.setItem(ANAHTAR, metin); } catch (e) { /* kota */ }
-      try { const pr = P('Preferences'); if (pr) await pr.set({ key: ANAHTAR, value: metin }); } catch (e) { /* yoksay */ }
+    // Kaydı yazar. Doğrulamadan geçmeyen durum yazılmaz; true/false döner. Yazmalar sıraya alınır.
+    kaydet(s) {
+      const is = yaziyor.then(async () => {
+        const hata = G.kayitHatasi(s);
+        if (hata) { console.warn('Kayıt reddedildi:', hata); G.Depo.sonHata = hata; return false; }
+        const metin = JSON.stringify(s, yuvarla);
+        if (sonIyiMetin && Date.now() - sonYedekZaman > YEDEK_ARALIK) { await yaz(YEDEK, sonIyiMetin); sonYedekZaman = Date.now(); }
+        const tamam = await yaz(ANAHTAR, metin);
+        if (tamam) { sonIyiMetin = metin; if (!sonYedekZaman) { await yaz(YEDEK, metin); sonYedekZaman = Date.now(); } }
+        return tamam;
+      });
+      yaziyor = is.catch(() => false);
+      return is;
     },
     async sil() {
-      try { localStorage.removeItem(ANAHTAR); } catch (e) { /* yoksay */ }
-      try { const pr = P('Preferences'); if (pr) await pr.remove({ key: ANAHTAR }); } catch (e) { /* yoksay */ }
+      for (const k of [ANAHTAR, YEDEK]) {
+        try { localStorage.removeItem(k); } catch (e) { /* yoksay */ }
+        try { const pr = P('Preferences'); if (pr) await pr.remove({ key: k }); } catch (e) { /* yoksay */ }
+      }
+      sonIyiMetin = null; sonYedekZaman = 0;
     },
     disaAktar: s => btoa(unescape(encodeURIComponent(JSON.stringify(s, yuvarla))))
   };
@@ -132,83 +169,181 @@
   };
 
   // ---------------- Satın almalar (StoreKit 2) ----------------
+  // Kurallar:
+  //  1) Eklenti işlemleri kendiliğinden kapatmaz (capacitor.config: autoFinishTransactions=false).
+  //  2) Hak verilir → kayıt diske yazılır → ancak ondan sonra işlem kapatılır (finishTransaction).
+  //     Arada uygulama kapanırsa işlem açık kalır, sonraki açılışta yeniden işlenir; işlem kimliği
+  //     kaydedildiği için ikinci kez elmas verilmez.
+  //  3) Doğrulanamayan (unverified) işlemlere hak verilmez ve kapatılmaz.
+  //  4) İade (revocationDate) gelirse hak geri alınır; elmas bakiyesi sıfırın altına inmez.
+  //  5) Geri yükleme tüketilebilir ürünleri (elmas) yeniden vermez; yalnızca kalıcı ürün ve aktif abonelik.
   const urunler = {}; // id -> {fiyat, baslik}
   const tx = t => String(t.transactionId || t.purchaseToken || t.orderId || '');
   function urunAnahtari(id) { return Object.keys(G.URUN).find(k => G.URUN[k].id === id); }
-  function hakVer(t, sessiz) {
-    const s = G.S; if (!s) return;
-    const k = urunAnahtari(t.productIdentifier); if (!k) return;
-    const u = G.URUN[k];
-    const id = tx(t);
-    if (u.tip === 'tuketim') {
-      if (!id || s.market.islenen[id]) return;
-      s.market.islenen[id] = 1;
-      let gem = u.gem; const ilk = !s.market.ilkAlim[k];
-      if (ilk) { gem *= 2; s.market.ilkAlim[k] = 1; }
-      s.gem += gem;
-      if (!sessiz) G.UI_bildir('basari', `${G.sayi(gem)} elmas eklendi${ilk ? ' (ilk alım 2 kat!)' : ''}`);
-    } else if (u.tip === 'kalici') {
-      if (k === 'reklamsiz' && !s.market.reklamsiz) { s.market.reklamsiz = true; if (!sessiz) G.UI_bildir('basari', 'Reklamlar kaldırıldı. Teşekkürler!'); }
-      if (k === 'baslangic' && !s.market.baslangic) {
-        s.market.baslangic = true;
-        s.gem += 300; G.gelirEkle(s, 'diger', 2000000);
-        s.kaplama.sahip.lacivert = true;
-        const yer = { t: 's', il: s.merkezIl }; const b = s.sube[s.merkezIl];
-        if (b && G.subedekiAraclar(s, s.merkezIl).length >= G.subeAracSiniri(b)) b.seviye = Math.min(5, b.seviye + 1);
-        const a = { id: (s.sayac.arac = (s.sayac.arac || 0) + 1), tip: 'kamyonet', plaka: String(G.IL[s.merkezIl].plate).padStart(2, '0') + ' KH ' + (100 + Math.floor(Math.random() * 900)), yer, sofor: null, durum: 100, km: 0, yas: 0, ariza: 0, kaplama: 'lacivert' };
-        s.arac.push(a); G.topluIseAl(s);
-        if (!sessiz) G.UI_bildir('basari', 'Başlangıç paketi teslim edildi: 300 elmas, 2 Mn ₺, kamyonet ve Lacivert Gece kaplaması.');
-      }
-    } else if (u.tip === 'abonelik') {
-      const bitis = t.expirationDate ? Date.parse(t.expirationDate) : Date.now() + 31 * 864e5;
-      if (bitis > s.market.patronBitis) s.market.patronBitis = bitis;
-      s.kaplama.sahip.patron = true;
-      if (!sessiz) G.UI_bildir('basari', 'Patron Kartı aktif! Her gün 30 elmas, %10 fazla gelir ve 12 saat çevrimdışı kazanç.');
-    }
-    G.kaydetHemen && G.kaydetHemen();
+  const bildir = (sessiz, tur, m) => { if (!sessiz && G.UI_bildir) G.UI_bildir(tur, m); };
+
+  // Bu cihazdaki StoreKit geçmişinde (uygulama silinip kurulsa da durur) başka bir elmas alımı var mı?
+  // iOS 18+ ve Info.plist SKIncludeConsumableInAppPurchaseHistory=true ile tüketilebilir geçmiş de gelir.
+  async function oncekiElmasAlimiVar(haricId) {
+    const np = P('NativePurchases'); if (!np) return null;
+    try {
+      const r = await np.getPurchases({});
+      return (r.purchases || []).some(p => { const k = urunAnahtari(p.productIdentifier); return k && G.URUN[k].tip === 'tuketim' && tx(p) !== haricId; });
+    } catch (e) { return null; }
   }
+
+  function geriAl(s, k, u, t, sessiz) {
+    const id = tx(t); if (!id || s.market.iade[id]) return false;
+    s.market.iade[id] = { z: Date.now() };
+    if (u.tip === 'tuketim') {
+      const kayit = s.market.islenen[id]; const verilen = (kayit && kayit.gem) || u.gem;
+      const d = G.gemDus(s, verilen);
+      bildir(sessiz, 'uyari', `İade edilen satın alma nedeniyle ${G.sayi(d)} elmas geri alındı.`);
+    } else if (k === 'reklamsiz') {
+      s.market.reklamsiz = false; bildir(sessiz, 'uyari', 'Reklamsız satın alımı iade edildiği için kaldırıldı.');
+    } else if (k === 'baslangic') {
+      const bp = G.BASLANGIC_PAKET;
+      s.market.baslangic = false;
+      delete s.kaplama.sahip[bp.kaplama]; if (s.kaplama.secili === bp.kaplama) s.kaplama.secili = 'standart';
+      delete s.logo.sahip[bp.logo]; if (s.logo.secili === bp.logo) s.logo.secili = 'kutu';
+      const kayit = s.market.islenen[id];
+      if (kayit && kayit.gem) G.gemDus(s, kayit.gem);
+      bildir(sessiz, 'uyari', 'Başlangıç Paketi iade edildiği için paketin içeriği kaldırıldı.');
+    } else if (u.tip === 'abonelik') {
+      s.market.patronBitis = Math.min(s.market.patronBitis, Date.now());
+      bildir(sessiz, 'uyari', 'Patron Kartı iade edildiği için sona erdi.');
+    }
+    G.islemSinirla(s);
+    return true;
+  }
+
+  // Tek bir StoreKit işlemini işler. Hak verildiyse ya da zaten işlenmişse true döner (kapatılabilir).
+  // kaynak: 'satin' (yeni satın alma), 'acik' (açık kalmış işlem), 'guncelleme' (StoreKit bildirimi), 'hak' (geri yükleme/doğrulama)
+  async function islemIsle(t, kaynak, sessiz) {
+    const s = G.S; if (!s || !t || !t.productIdentifier) return false;
+    if (t.verificationError) return false;
+    const k = urunAnahtari(t.productIdentifier); if (!k) return false;
+    const u = G.URUN[k]; const id = tx(t); if (!id) return false;
+    if (t.revocationDate) { geriAl(s, k, u, t, sessiz); return (await G.Depo.kaydet(s)) !== false; }
+    const yeni = !s.market.islenen[id];
+    if (u.tip === 'tuketim') {
+      if (!yeni) return true;
+      let gem = u.gem, bonus = false;
+      if (!s.market.ilkBonus) {
+        const once = await oncekiElmasAlimiVar(id);
+        bonus = once !== true; // geçmiş okunamazsa oyuncu lehine karar verilir
+        s.market.ilkBonus = true;
+      }
+      if (bonus) gem *= 2;
+      const eklenen = G.gemEkle(s, gem);
+      s.market.islenen[id] = { z: Date.now(), gem: eklenen };
+      bildir(sessiz, 'basari', `${G.sayi(eklenen)} elmas eklendi${bonus ? ' (ilk alım 2 kat!)' : ''}`);
+    } else if (k === 'reklamsiz') {
+      if (!s.market.reklamsiz) { s.market.reklamsiz = true; bildir(sessiz, 'basari', 'Reklamlar kaldırıldı. Teşekkürler!'); }
+      if (yeni) s.market.islenen[id] = { z: Date.now() };
+    } else if (k === 'baslangic') {
+      const bp = G.BASLANGIC_PAKET;
+      if (!s.market.baslangic) {
+        s.market.baslangic = true;
+        s.kaplama.sahip[bp.kaplama] = true; s.logo.sahip[bp.logo] = true;
+        // Elmas ve sermaye yalnızca gerçek satın almada verilir; geri yüklemede yalnızca kozmetikler döner.
+        if (yeni && kaynak !== 'hak') {
+          const eklenen = G.gemEkle(s, bp.gem); G.gelirEkle(s, 'diger', bp.para);
+          s.market.islenen[id] = { z: Date.now(), gem: eklenen };
+          bildir(sessiz, 'basari', `Başlangıç Paketi teslim edildi: ${bp.gem} elmas, ${G.para(bp.para)}, Lacivert Gece kaplaması ve Kurucu logosu.`);
+        } else {
+          if (yeni) s.market.islenen[id] = { z: Date.now() };
+          bildir(sessiz, 'basari', 'Başlangıç Paketi kozmetikleri geri yüklendi.');
+        }
+      } else if (yeni) s.market.islenen[id] = { z: Date.now() };
+    } else if (u.tip === 'abonelik') {
+      const bitis = t.expirationDate ? Date.parse(t.expirationDate) : NaN;
+      if (Number.isFinite(bitis)) {
+        const once = G.patronAktif(s);
+        // Doğrulama (hak) sonucu kesin değerdir; diğer kaynaklarda eski bir işlem süreyi kısaltamaz.
+        s.market.patronBitis = kaynak === 'hak' ? bitis : Math.max(s.market.patronBitis, bitis);
+        if (bitis > Date.now()) {
+          s.kaplama.sahip.patron = true;
+          if (!once) bildir(sessiz, 'basari', `Patron Kartı aktif! Her gün ${G.PATRON_GUNLUK_GEM} elmas, 12 saat çevrimdışı kazanç, ayrıntılı raporlar ve reklamsız oyun.`);
+        }
+      }
+      if (yeni) s.market.islenen[id] = { z: Date.now() };
+    }
+    G.islemSinirla(s);
+    return (await G.Depo.kaydet(s)) !== false;
+  }
+
+  async function kapat(t) {
+    const np = P('NativePurchases'); if (!np) return;
+    try { await np.finishTransaction({ transactionId: tx(t) }); } catch (e) { /* bir sonraki açılışta tekrar denenir */ }
+  }
+  // Aynı anda birden fazla işlem gelirse sırayla işlenir (çift elmas riskine karşı).
+  let sira = Promise.resolve();
+  function sirala(fn) { const p = sira.then(fn, fn); sira = p.catch(() => {}); return p; }
+  async function isleVeKapat(t, kaynak, sessiz) {
+    return sirala(async () => { const ok = await islemIsle(t, kaynak, sessiz); if (ok && kaynak !== 'hak') await kapat(t); return ok; });
+  }
+
   G.Satin = {
     hazir: false,
     fiyat: k => (urunler[G.URUN[k].id] || {}).fiyat || null,
     async baslat() {
       const np = P('NativePurchases'); if (!np) { G.Satin.hazir = !NATIVE && TEST; return; }
       try {
+        try { await np.configure({ autoFinishTransactions: false }); } catch (e) { /* eski sürüm */ }
         const tuk = Object.values(G.URUN).filter(u => u.tip !== 'abonelik').map(u => u.id);
         const r1 = await np.getProducts({ productIdentifiers: tuk, productType: 'inapp' });
         (r1.products || []).forEach(p => { urunler[p.identifier] = { fiyat: p.priceString, baslik: p.title }; });
         const r2 = await np.getProducts({ productIdentifiers: [G.URUN.patron.id], productType: 'subs' });
         (r2.products || []).forEach(p => { urunler[p.identifier] = { fiyat: p.priceString, baslik: p.title }; });
-        np.addListener('transactionUpdated', t => { hakVer(t, false); try { np.finishTransaction && np.finishTransaction({ transactionId: tx(t) }); } catch (e) { /* yoksay */ } });
+        np.addListener('transactionUpdated', t => { isleVeKapat(t, 'guncelleme', false); });
         G.Satin.hazir = true;
+        await G.Satin.acikIslemler();
+        await G.Satin.iadeleriTara();
         await G.Satin.haklariYenile(true);
+        if (!G.S.market.ilkBonus) { if (await oncekiElmasAlimiVar('') === true) { G.S.market.ilkBonus = true; G.kaydetHemen && G.kaydetHemen(); } }
       } catch (e) { console.warn('Mağaza açılamadı', e); }
     },
-    async haklariYenile(sessiz) {
+    // Uygulama kapalıyken tamamlanmış ama kapatılamamış işlemler (ödeme alındı, hak verilemedi)
+    async acikIslemler() {
+      const np = P('NativePurchases'); if (!np) return;
+      try { const r = await np.getUnfinishedTransactions({}); for (const t of (r.transactions || r.purchases || [])) await isleVeKapat(t, 'acik', false); } catch (e) { /* yoksay */ }
+    },
+    // Uygulama kapalıyken yapılan iadeler
+    async iadeleriTara() {
       const np = P('NativePurchases'); if (!np || !G.S) return;
       try {
-        const r = await np.getPurchases({ onlyCurrentEntitlements: true });
-        let patron = false;
-        for (const t of (r.purchases || [])) {
-          const k = urunAnahtari(t.productIdentifier);
-          if (k === 'patron') { if (t.isActive !== false) { patron = true; hakVer(t, sessiz); } }
-          else if (k && G.URUN[k].tip === 'kalici') hakVer(t, sessiz);
-        }
-        if (!patron && G.S.market.patronBitis > Date.now() + 864e5 * 40) G.S.market.patronBitis = Date.now();
+        const r = await np.getPurchases({});
+        for (const t of (r.purchases || [])) if (t.revocationDate && !G.S.market.iade[tx(t)]) await isleVeKapat(t, 'hak', false);
       } catch (e) { /* yoksay */ }
+    },
+    // Geçerli haklar (kalıcı ürünler + aktif abonelik) StoreKit'ten okunur. Abonelik durumu her zaman buradan gelir.
+    async haklariYenile(sessiz) {
+      const np = P('NativePurchases'); if (!np || !G.S) return false;
+      let r; try { r = await np.getPurchases({ onlyCurrentEntitlements: true }); } catch (e) { return false; }
+      let patron = null;
+      for (const t of (r.purchases || [])) {
+        const k = urunAnahtari(t.productIdentifier); if (!k || t.revocationDate) continue;
+        if (k === 'patron') { const b = Date.parse(t.expirationDate); if (!patron || b > Date.parse(patron.expirationDate)) patron = t; }
+        else if (G.URUN[k].tip === 'kalici') await isleVeKapat(t, 'hak', sessiz);
+      }
+      const s = G.S;
+      if (patron) await isleVeKapat(patron, 'hak', sessiz);
+      else if (s.market.patronBitis > Date.now()) { s.market.patronBitis = Date.now(); await G.Depo.kaydet(s); }
+      return true;
     },
     async al(k) {
       const u = G.URUN[k];
       if (!NATIVE) {
         if (!TEST) return { hata: 'Satın alma yalnızca App Store uygulamasında yapılabilir.' };
-        hakVer({ productIdentifier: u.id, transactionId: 'test-' + Date.now(), expirationDate: new Date(Date.now() + 30 * 864e5).toISOString() }, false);
+        await isleVeKapat({ productIdentifier: u.id, transactionId: 'test-' + Date.now() + '-' + Math.random().toString(36).slice(2), expirationDate: new Date(Date.now() + 30 * 864e5).toISOString() }, 'satin', false);
         return { tamam: true };
       }
       const np = P('NativePurchases'); if (!np || !G.Satin.hazir) return { hata: 'Mağazaya bağlanılamadı. İnternet bağlantını kontrol et.' };
       try {
-        const t = await np.purchaseProduct({ productIdentifier: u.id, productType: u.tip === 'abonelik' ? 'subs' : 'inapp', quantity: 1 });
-        hakVer(t, false);
-        try { np.finishTransaction && await np.finishTransaction({ transactionId: tx(t) }); } catch (e) { /* yoksay */ }
-        return { tamam: true };
+        const t = await np.purchaseProduct({ productIdentifier: u.id, productType: u.tip === 'abonelik' ? 'subs' : 'inapp', quantity: 1, autoAcknowledgePurchases: false });
+        const ok = await isleVeKapat(t, 'satin', false);
+        return ok ? { tamam: true } : { hata: 'Ödeme alındı ama kaydedilemedi. Uygulamayı yeniden açınca otomatik eklenecek.' };
       } catch (e) {
         const m = String(e && (e.message || e.code || e));
         if (/cancel/i.test(m)) return { iptal: true };
@@ -219,10 +354,15 @@
     async geriYukle() {
       const np = P('NativePurchases');
       if (!np) return TEST ? null : 'Bu işlem yalnızca uygulamada yapılabilir.';
-      try { await np.restorePurchases(); await G.Satin.haklariYenile(false); return null; } catch (e) { return 'Geri yükleme yapılamadı. Tekrar dene.'; }
+      try { await np.restorePurchases(); } catch (e) { return 'App Store\'a bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.'; }
+      await G.Satin.acikIslemler();
+      const ok = await G.Satin.haklariYenile(false);
+      return ok ? null : 'Satın alımlar okunamadı. Tekrar dene.';
     },
     async abonelikYonet() { const np = P('NativePurchases'); if (np) { try { await np.manageSubscriptions(); } catch (e) { G.ac('https://apps.apple.com/account/subscriptions'); } } else G.ac('https://apps.apple.com/account/subscriptions'); },
-    async kodKullan() { const np = P('NativePurchases'); if (np) { try { await np.presentOfferCodeRedeemSheet(); } catch (e) { /* yoksay */ } } }
+    async kodKullan() { const np = P('NativePurchases'); if (np) { try { await np.presentOfferCodeRedeemSheet(); } catch (e) { /* yoksay */ } } },
+    // Testler için iç fonksiyonlar
+    _islemIsle: islemIsle, _isleVeKapat: isleVeKapat
   };
 
   // ---------------- Bildirimler ----------------

@@ -16,6 +16,9 @@
     "SystemBars": {
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover"
+    },
+    "NativePurchases": {
+      "autoFinishTransactions": false
     }
   }
 }

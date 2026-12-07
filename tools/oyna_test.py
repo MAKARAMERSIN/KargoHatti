@@ -7,10 +7,20 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, is_mobile=True, has_touch=True)
     ctx.add_init_script("window.G = window")
+    if port == 'yerel':
+        # Sunucu olmadan: istekler doğrudan proje klasöründen yanıtlanır
+        import os, mimetypes
+        kok = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+        def sun(route):
+            yol = route.request.url.split('://', 1)[1].split('/', 1)[1].split('?')[0] or 'index.html'
+            dosya = os.path.normpath(os.path.join(kok, yol))
+            if not dosya.startswith(os.path.normpath(kok)) or not os.path.isfile(dosya): return route.fulfill(status=404, body='')
+            route.fulfill(status=200, body=open(dosya, 'rb').read(), content_type=mimetypes.guess_type(dosya)[0] or 'application/octet-stream')
+        ctx.route('http://kargohatti.yerel/**', sun)
     pg = ctx.new_page()
     pg.on('console', lambda m: hatalar.append(f'{m.type}: {m.text}') if m.type == 'error' and '404' not in m.text else None)
     pg.on('pageerror', lambda e: hatalar.append(f'pageerror: {e}'))
-    pg.goto(f'http://127.0.0.1:{port}/index.html?test=1'); time.sleep(0.8)
+    pg.goto('http://kargohatti.yerel/index.html?test=1' if port == 'yerel' else f'http://127.0.0.1:{port}/index.html?test=1'); time.sleep(0.8)
     def dokun(sec, ad=None):
         try:
             el = pg.locator(sec).first; el.scroll_into_view_if_needed(timeout=2000); bb = el.bounding_box()

@@ -8,6 +8,8 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const P = G.para, N = G.sayi;
   const bugunTarih = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // Günlük ödül hakkı: yeni bir takvim günü olmalı ve cihaz saati geri alınmamış olmalı.
+  const gunlukHak = son => G.saatGuvenilir(S) && (!son || bugunTarih() > son);
   const ilAd = il => G.IL[il] ? G.IL[il].name : il;
   const yerAd = (s, y) => y.t === 'g' ? 'Garajda (boşta)' : y.t === 's' ? ilAd(y.il) + ' şubesi' : (() => { const h = s.hat.find(x => x.id === y.id); return h ? ilAd(h.a) + ' ⇄ ' + ilAd(h.b) + ' hattı' : 'Hat'; })();
   const sure = ms => { const d = Math.max(0, Math.round(ms / 1000)); const sa = Math.floor(d / 3600), dk = Math.floor(d % 3600 / 60), sn = d % 60; return sa ? `${sa} sa ${dk} dk` : `${dk}:${String(sn).padStart(2, '0')}`; };
@@ -24,9 +26,13 @@
     if (k && k.sube && Object.keys(k.sube).length) {
       S = G.kayitDuzelt(k); G.S = S;
       anaKur();
-      setTimeout(() => cevrimdisiKontrol(), 400);
+      if (G.Depo.durum === 'yedek') setTimeout(() => modal(`<div class="buyuk">🛟</div><h2>Kayıt kurtarıldı</h2><p>Son kayıt okunamadı, bir önceki sağlam kayıt açıldı. Son birkaç dakikalık ilerleme eksik olabilir.</p><button class="btn tam" data-a="modalKapat">Tamam</button>`), 300);
+      else setTimeout(() => cevrimdisiKontrol(), 400);
       if (S.tut.adim >= 1) servisleriBaslat();
-    } else baslangicEkrani();
+    } else {
+      baslangicEkrani();
+      if (G.Depo.durum === 'bozuk') setTimeout(() => modal(`<div class="buyuk">⚠️</div><h2>Kayıt okunamadı</h2><p>Önceki kaydın ve yedeği açılamadı. Bozuk kopya cihazda ayrıca saklandı; silinmedi. Destek için bize yazabilirsin.</p><div class="btnler"><a class="btn ikincil" href="${DESTEK}">Destek</a><button class="btn" data-a="modalKapat">Tamam</button></div>`), 300);
+    }
     G.UygulamaOlaylari(duraklat, devam);
     document.addEventListener('click', tikla);
     document.addEventListener('pointerdown', () => { UI.dokunma = performance.now(); }, true);
@@ -74,6 +80,7 @@
     $('#app').innerHTML = `
       <div class="ust">
         <div class="satir">
+          <button class="logo-rozet" data-a="git" data-x="market" data-v="logo" aria-label="Şirket logosu"></button>
           <span class="chip para" data-a="git" data-x="finans">💰 <span data-v="para"></span></span>
           <span class="chip gem" data-a="git" data-x="market">💎 <span data-v="gem"></span></span>
           <div class="sv" data-a="seviyeBilgi"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#273857" stroke-width="4"/><circle id="svHalka" cx="18" cy="18" r="15" fill="none" stroke="#ff7a1a" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2" transform="rotate(-90 18 18)"/></svg><b data-v="seviye"></b></div>
@@ -140,13 +147,26 @@
     }
     requestAnimationFrame(dongu);
   }
-  function kaydet() { if (!S) return; S.sonAktif = Date.now(); G.Depo.kaydet(S); }
+  function kaydet() { if (!S) return Promise.resolve(false); S.sonAktif = Date.now(); G.saatKontrol(S); return G.Depo.kaydet(S); }
   G.kaydetHemen = kaydet;
   function duraklat() { if (!S) return; kaydet(); G.Bildirim.planla(S); }
-  function devam() { if (!S) return; onceki = performance.now(); G.Bildirim.iptal(); cevrimdisiKontrol(); }
+  let sonHakKontrol = 0;
+  function devam() {
+    if (!S) return; onceki = performance.now(); G.Bildirim.iptal(); cevrimdisiKontrol();
+    // Abonelik durumunu StoreKit'ten tazele (en fazla 10 dakikada bir)
+    if (servislerBasladi && Date.now() - sonHakKontrol > 10 * 60e3) { sonHakKontrol = Date.now(); G.Satin.haklariYenile(true).then(() => ekranYenile(true)); }
+  }
 
+  // Logo, Patron rozeti ve harita teması (Patron'a özel olanlar abonelik bitince varsayılana döner)
+  function uygulaGorunum() {
+    if (!S) return;
+    const l = document.querySelector('[data-v="logo"]'); const simge = G.LOGO[G.etkinLogo(S)].simge;
+    if (l) { if (l.textContent !== simge) l.textContent = simge; l.classList.toggle('patron', G.patronAktif(S)); }
+    const tm = G.etkinTema(S); if (document.body.dataset.tema !== tm) document.body.dataset.tema = tm;
+  }
   function ustGuncelle() {
     if (!S) return;
+    uygulaGorunum();
     const set = (k, v) => document.querySelectorAll(`[data-v="${k}"]`).forEach(e => { if (e.textContent !== v) e.textContent = v; });
     set('para', P(S.para)); set('gem', N(S.gem)); set('seviye', String(S.seviye));
     const onc = S.seviye > 1 ? G.xpGerek(S.seviye - 1) : 0, son = G.xpGerek(S.seviye);
@@ -167,11 +187,11 @@
     let n = 0;
     if (S.gorev) n += S.gorev.liste.filter(g => !g.alindi && g.ilerleme >= g.hedef).length;
     n += Object.values(S.basarim).filter(v => v === 'hazir').length;
-    if (S.odul.girisTarih !== bugunTarih()) n++;
-    if (S.odul.carkTarih !== bugunTarih()) n++;
+    if (gunlukHak(S.odul.girisTarih)) n++;
+    if (gunlukHak(S.odul.carkTarih)) n++;
     return n;
   }
-  function marketRozet() { return (G.patronAktif(S) && S.odul.patronTarih !== bugunTarih()) ? 1 : 0; }
+  function marketRozet() { return (G.patronAktif(S) && gunlukHak(S.odul.patronTarih)) ? 1 : 0; }
 
   // ================== Bildirimler ==================
   function bildirimleriIsle() {
@@ -992,10 +1012,22 @@
 
   // ================== Market ==================
   function fiyatYaz(k) { return G.Satin.fiyat(k) || (G.NATIVE ? '…' : '—'); }
+  // Patron'a özel kozmetikler yalnızca abonelik aktifken kullanılır; bitince varsayılana döner.
+  const kozmetikKullanilir = (tablo, k) => !!tablo[k] && (!tablo[k].patron || G.patronAktif(S));
+  const baslangicGoster = () => !S.market.baslangic && (S.gun <= G.BASLANGIC_PAKET.gosterGun || S.seviye <= G.BASLANGIC_PAKET.gosterSeviye);
+  function kozmetikIzgara(tur, tablo, durum) {
+    return `<div class="izgara uc">${Object.keys(tablo).map(k => {
+      const x = tablo[k]; const sahip = durum.sahip[k] || (x.patron && G.patronAktif(S)); const secili = durum.secili === k && kozmetikKullanilir(tablo, k);
+      const gorsel = tur === 'logo' ? `<div class="kaplama ${secili ? 'on' : ''}" style="font-size:26px">${x.simge}</div>` : `<div class="kaplama ${secili ? 'on' : ''}" style="background:${x.renk};color:#fff">🗺️</div>`;
+      const alt = sahip ? (secili ? 'Kullanılıyor' : 'Sahipsin · seç') : x.fiyat > 0 ? '💎 ' + x.fiyat : esc(x.ozel || '');
+      return `<button class="kart tik" style="margin:0;text-align:center" data-a="kozmetik" data-x="${tur}:${k}">${gorsel}<b style="font-size:13px">${esc(x.ad)}</b><div class="kucuk">${alt}</div></button>`;
+    }).join('')}</div>`;
+  }
   function marketHTML() {
-    const bug = bugunTarih(); const r = reklamSay();
+    const r = reklamSay();
     const pa = G.patronAktif(S);
-    const ilk = k => !S.market.ilkAlim[k];
+    const bp = G.BASLANGIC_PAKET; const gunlukAlindi = !gunlukHak(S.odul.patronTarih);
+    const ek = elmasKullanim();
     const gemPaket = ['gem_s', 'gem_m', 'gem_l', 'gem_xl', 'gem_xxl'];
     return `<h2>Market <span class="kucuk">💎 ${N(S.gem)}</span></h2>
       <div class="kart">
@@ -1003,28 +1035,73 @@
         <div class="ksat" style="margin-top:10px"><div class="kik">⚡</div><div class="kb"><b>10 dakika 2 kat gelir</b><div class="kucuk">Reklam karşılığı · bugün ${r.boost}/3</div></div><button class="btn reklam ${r.boost >= 3 ? 'kapali' : ''}" data-a="reklamOdul" data-x="boost">İzle</button></div>
       </div>
       <div class="kart" style="border-color:#e5e7eb55;background:linear-gradient(135deg,#1e2c4a,#2b2414)">
-        <div class="ksat"><div class="kik">🎩</div><div class="kb"><b>Patron Kartı</b> ${pa ? '<span class="etiket ok">Aktif</span>' : ''}<div class="kucuk">Aylık abonelik</div></div></div>
+        <div class="ksat"><div class="kik">🎩</div><div class="kb"><b>Patron Kartı</b> ${pa ? '<span class="etiket ok">Aktif</span>' : ''}<div class="kucuk">Aylık abonelik · konfor ve kozmetik, oyun gücü değil</div></div></div>
         <div class="liste" style="margin-top:8px">
-          <div class="sat"><span>Her gün 30 💎</span><span>✓</span></div>
-          <div class="sat"><span>Tüm gelirlere +%10</span><span>✓</span></div>
           <div class="sat"><span>Çevrimdışı kazanç 8 yerine 12 saat</span><span>✓</span></div>
+          <div class="sat"><span>Ayrıntılı finans ve operasyon raporu</span><span>✓</span></div>
+          <div class="sat"><span>Her gün ${G.PATRON_GUNLUK_GEM} 💎</span><span>✓</span></div>
           <div class="sat"><span>Araya giren reklamlar yok</span><span>✓</span></div>
-          <div class="sat"><span>Patron Siyahı kaplaması</span><span>✓</span></div>
+          <div class="sat"><span>Patron rozeti, logosu ve Altın Gece harita teması</span><span>✓</span></div>
+          <div class="sat"><span>Patron Siyahı kaplaması (kalıcı olarak sende kalır)</span><span>✓</span></div>
         </div>
-        ${pa ? `<button class="btn tam ${S.odul.patronTarih === bug ? 'kapali' : ''}" style="margin-top:10px" data-a="patronGem">${S.odul.patronTarih === bug ? 'Bugünkü 30 💎 alındı' : 'Bugünkü 30 💎\'ı al'}</button><button class="btn ikincil tam" style="margin-top:8px" data-a="abonelikYonet">Aboneliği yönet</button>`
+        ${pa ? `<div class="kucuk" style="margin-top:8px">Yenilenme / bitiş: ${new Date(S.market.patronBitis).toLocaleDateString('tr-TR')}</div>
+          <button class="btn tam ${gunlukAlindi ? 'kapali' : ''}" style="margin-top:10px" data-a="patronGem">${gunlukAlindi ? `Bugünkü ${G.PATRON_GUNLUK_GEM} 💎 alındı` : `Bugünkü ${G.PATRON_GUNLUK_GEM} 💎'ı al`}</button>
+          <button class="btn ikincil tam" style="margin-top:8px" data-a="patronRapor">📈 Ayrıntılı rapor</button>
+          <button class="btn ikincil tam" style="margin-top:8px" data-a="abonelikYonet">Aboneliği yönet veya iptal et</button>`
         : `<button class="btn tam" style="margin-top:10px" data-a="satinAl" data-x="patron">Abone ol · ${fiyatYaz('patron')} / ay</button>`}
-        <p class="sozlesme">Patron Kartı 1 aylık, otomatik yenilenen bir aboneliktir. Ödeme, satın alma onayıyla Apple Kimliği hesabından alınır. Abonelik, dönem bitiminden en az 24 saat önce iptal edilmezse aynı fiyatla otomatik yenilenir ve yenileme ücreti dönem bitiminden önceki 24 saat içinde tahsil edilir. Aboneliği App Store hesap ayarlarından yönetebilir ve iptal edebilirsin. <a href="#" data-a="link" data-x="kosullar">Kullanım Koşulları (EULA)</a> · <a href="#" data-a="link" data-x="gizlilik">Gizlilik Politikası</a></p>
+        <p class="sozlesme">Patron Kartı 1 aylık, otomatik yenilenen bir aboneliktir. Ödeme, satın alma onayıyla Apple Hesabından alınır. Abonelik, dönem bitiminden en az 24 saat önce iptal edilmezse aynı fiyatla otomatik yenilenir ve yenileme ücreti dönem bitiminden önceki 24 saat içinde tahsil edilir. Aboneliği App Store hesap ayarlarından yönetebilir ve iptal edebilirsin. Abonelik bitince kazandığın elmaslar ve Patron Siyahı kaplaması sende kalır; diğer Patron ayrıcalıkları sona erer. <a href="#" data-a="link" data-x="kosullar">Kullanım Koşulları (EULA)</a> · <a href="#" data-a="link" data-x="gizlilik">Gizlilik Politikası</a></p>
       </div>
-      ${!S.market.baslangic ? `<div class="kart" style="border-color:var(--acc)"><div class="ksat"><div class="kik">🎁</div><div class="kb"><b>Başlangıç Paketi</b> <span class="etiket acc">Tek seferlik</span><div class="kucuk">300 💎 · 2 Mn ₺ · 1 kamyonet · Lacivert Gece kaplaması</div></div></div><button class="btn tam" style="margin-top:10px" data-a="satinAl" data-x="baslangic">Satın al · ${fiyatYaz('baslangic')}</button></div>` : ''}
-      ${!S.market.reklamsiz ? `<div class="kart"><div class="ksat"><div class="kik">🚫</div><div class="kb"><b>Reklamsız</b><div class="kucuk">Gün sonlarında araya giren reklamları kalıcı olarak kaldırır. Ödüllü reklamlar isteğe bağlı kalır.</div></div><button class="btn" data-a="satinAl" data-x="reklamsiz">${fiyatYaz('reklamsiz')}</button></div></div>` : ''}
+      ${baslangicGoster() ? `<div class="kart" style="border-color:var(--acc)"><div class="ksat"><div class="kik">🎁</div><div class="kb"><b>Başlangıç Paketi</b> <span class="etiket acc">Tek seferlik</span><div class="kucuk">${bp.gem} 💎 · ${P(bp.para)} sermaye desteği · Lacivert Gece kaplaması · Kurucu logosu</div></div></div><button class="btn tam" style="margin-top:10px" data-a="satinAl" data-x="baslangic">Satın al · ${fiyatYaz('baslangic')}</button><div class="kucuk" style="margin-top:6px">Yalnızca oyunun ilk döneminde sunulur.</div></div>` : ''}
+      ${!S.market.reklamsiz ? `<div class="kart"><div class="ksat"><div class="kik">🚫</div><div class="kb"><b>Reklamsız</b><div class="kucuk">Gün sonlarında araya giren reklamları kalıcı olarak kaldırır. Ödül veren reklamlar isteğe bağlı olarak izlenebilmeye devam eder.</div></div><button class="btn" data-a="satinAl" data-x="reklamsiz">${fiyatYaz('reklamsiz')}</button></div></div>` : ''}
       <h3>Elmas paketleri</h3>
-      <div class="izgara">${gemPaket.map(k => { const u = G.URUN[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="satinAl" data-x="${k}"><div style="font-size:26px">💎</div><b>${N(u.gem)}</b>${ilk(k) ? `<div><span class="etiket gem">İlk alımda 2 kat</span></div>` : ''}${u.etiket ? `<div><span class="etiket acc">${u.etiket}</span></div>` : ''}<div class="kucuk">${esc(u.ad)}</div><div class="btn" style="margin-top:6px;min-height:34px;padding:6px">${fiyatYaz(k)}</div></button>`; }).join('')}</div>
+      ${!S.market.ilkBonus ? '<div class="kucuk" style="margin:-4px 0 8px">İlk elmas alımında elmaslar 2 kat (hesap başına bir kez).</div>' : ''}
+      <div class="izgara">${gemPaket.map(k => { const u = G.URUN[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="satinAl" data-x="${k}"><div style="font-size:26px">💎</div><b>${N(u.gem)}</b>${!S.market.ilkBonus ? `<div><span class="etiket gem">İlk alımda 2 kat</span></div>` : ''}${u.etiket ? `<div><span class="etiket acc">${u.etiket}</span></div>` : ''}<div class="kucuk">${esc(u.ad)}</div><div class="btn" style="margin-top:6px;min-height:34px;padding:6px">${fiyatYaz(k)}</div></button>`; }).join('')}</div>
       <h3>Elmasla al</h3>
-      ${G.ELMAS_MARKET.map(x => `<div class="kart"><div class="ksat"><div class="kb"><b>${x.ad}</b><div class="kucuk">${x.aciklama}</div></div><button class="btn gemb ${S.gem < x.gem ? 'kapali' : ''}" data-a="gemHarca" data-x="${x.id}">💎 ${x.gem}</button></div></div>`).join('')}
+      ${G.ELMAS_MARKET.map(x => { const kul = ek[x.id] || 0; const bitti = x.gunluk && kul >= x.gunluk; return `<div class="kart"><div class="ksat"><div class="kb"><b>${x.ad}</b><div class="kucuk">${x.aciklama}${x.gunluk ? ` · bugün ${kul}/${x.gunluk}` : ''}</div></div><button class="btn gemb ${S.gem < x.gem || bitti ? 'kapali' : ''}" data-a="gemHarca" data-x="${x.id}">💎 ${x.gem}</button></div></div>`; }).join('')}
       <h3>Kaplamalar</h3>
       <div class="izgara">${Object.keys(G.KAPLAMA).map(k => { const kp = G.KAPLAMA[k]; const var_ = S.kaplama.sahip[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="kaplama" data-x="${k}"><div class="kaplama ${S.kaplama.secili === k ? 'on' : ''}" style="background:${kp.renk}22;color:${kp.renk}">🚐</div><b style="font-size:13px">${kp.ad}</b><div class="kucuk">${var_ ? (S.kaplama.secili === k ? 'Yeni araçlarda kullanılıyor' : 'Sahipsin · seç') : kp.fiyat > 0 ? '💎 ' + kp.fiyat : esc(kp.ozel || '')}</div></button>`; }).join('')}</div>
+      <h3>Şirket logosu</h3>
+      ${kozmetikIzgara('logo', G.LOGO, S.logo)}
+      <h3>Harita teması</h3>
+      ${kozmetikIzgara('tema', G.TEMA, S.tema)}
       <div class="btnler" style="margin-top:14px"><button class="btn ikincil" data-a="geriYukle">Satın alımları geri yükle</button><button class="btn ikincil" data-a="kodKullan">Hediye kodu</button></div>
-      <p class="sozlesme">Tüm içerik oynayarak kazanılabilir; satın alma zorunlu değildir. Elmas paketleri tüketilebilir ürünlerdir. <a href="#" data-a="link" data-x="kosullar">Kullanım Koşulları</a> · <a href="#" data-a="link" data-x="gizlilik">Gizlilik Politikası</a></p>`;
+      <p class="sozlesme">Tüm oyun içeriği oynayarak kazanılabilir; satın alma zorunlu değildir. Gerçek parayla oyun parası satılmaz. Elmas paketleri tüketilebilir ürünlerdir ve geri yüklemeyle yeniden verilmez; Reklamsız, Başlangıç Paketi kozmetikleri ve aktif Patron Kartı geri yüklenebilir. <a href="#" data-a="link" data-x="kosullar">Kullanım Koşulları</a> · <a href="#" data-a="link" data-x="gizlilik">Gizlilik Politikası</a></p>`;
+  }
+  // ================== Patron raporu (abonelik ayrıcalığı; yalnızca ek görünüm, oyun gücü vermez) ==================
+  function patronRaporSheet() {
+    const qT = q => (q || []).reduce((t, x) => t + x.n, 0);
+    const son = S.gecmis.slice(-7); const n = son.length || 1;
+    const ort = k => son.reduce((t, g) => t + (g[k] || 0), 0) / n;
+    const zam = son.reduce((t, g) => t + g.teslim, 0) ? 1 - son.reduce((t, g) => t + g.gec, 0) / son.reduce((t, g) => t + g.teslim, 0) : 1;
+    const enIyi = son.reduce((m, g) => (!m || g.net > m.net ? g : m), null);
+    const dun = S.gecmis[S.gecmis.length - 1];
+    const giderAd = { maas: 'Maaş', yakit: 'Yakıt', kira: 'Kira', bakim: 'Bakım', sigorta: 'Sigorta', faiz: 'Faiz', ceza: 'Ceza', tazminat: 'Tazminat', diger: 'Diğer' };
+    let giderHTML = '<div class="kucuk">Henüz tamamlanmış gün yok.</div>';
+    if (dun && dun.detay) {
+      const gd = dun.detay.gider; const top = Object.keys(giderAd).reduce((t, k) => t + (gd[k] || 0), 0) || 1;
+      giderHTML = Object.keys(giderAd).filter(k => gd[k] > 0).sort((a, b) => gd[b] - gd[a]).map(k => `<div style="margin:6px 0"><div class="ksat kucuk"><span style="flex:1">${giderAd[k]}</span><b style="color:var(--ink)">${P(gd[k])} · ${yuzde(gd[k] / top)}</b></div>${cubuk(gd[k] / top)}</div>`).join('');
+    }
+    const subeler = Object.keys(S.sube).map(il => { const b = S.sube[il]; return { il, t: b.dunT || 0, gec: b.dunT ? (b.dunG || 0) / b.dunT : 0, bek: qT(b.dagQ), kap: G.subeKapasite(S, il), arac: G.subedekiAraclar(S, il).length }; }).sort((a, b) => b.t - a.t);
+    const hatlar = S.hat.map(h => { const ab = qT(h.qAB), ba = qT(h.qBA); const top = ab + ba; return { h, ab, ba, denge: top ? Math.min(ab, ba) / Math.max(ab, ba) : 1, arac: G.hattakiAraclar(S, h.id).length }; }).sort((a, b) => a.denge - b.denge);
+    return {
+      baslik: '📈 Patron raporu',
+      html: `${!son.length ? '<div class="kart"><b>Günlük ortalamalar</b><div class="kucuk">İlk oyun günü bitince burada son 7 günün ortalamaları görünecek.</div></div>' : `<div class="kart"><b>Son ${son.length} gün ortalaması</b>
+          <div class="liste" style="margin-top:6px">
+            <div class="sat"><span>Gelir / gün</span><b>${P(ort('gelir'))}</b></div>
+            <div class="sat"><span>Gider / gün</span><b>${P(ort('gider'))}</b></div>
+            <div class="sat"><span>Net / gün</span><b class="${ort('net') >= 0 ? 'ok' : 'bad'}">${P(ort('net'))}</b></div>
+            <div class="sat"><span>Zamanında teslim</span><b>${yuzde(zam)}</b></div>
+            <div class="sat"><span>Kaçan sipariş / gün</span><b>${N(Math.round(ort('kacan')))}</b></div>
+            ${enIyi ? `<div class="sat"><span>En iyi gün</span><b>${enIyi.gun}. gün · ${P(enIyi.net)}</b></div>` : ''}
+          </div></div>`}
+        <div class="kart"><b>Dünkü gider dağılımı</b>${giderHTML}</div>
+        <div class="kart"><b>Şube performansı (dün)</b><div class="kucuk">Bekleyen paket kapasiteyi aşan şubeler kırmızı.</div>
+          <table class="rapor"><tr><th>Şube</th><th>Teslim</th><th>Gecikme</th><th>Bekleyen</th><th>Araç</th></tr>
+          ${subeler.map(x => `<tr><td>${esc(ilAd(x.il))}</td><td>${N(x.t)}</td><td>${yuzde(x.gec)}</td><td class="${x.bek > x.kap ? 'kotu' : ''}">${N(Math.round(x.bek))}</td><td>${x.arac}</td></tr>`).join('')}</table></div>
+        <div class="kart"><b>Hat dengesi</b><div class="kucuk">Bir yönü boş giden hatlar üstte. Denge düşükse araçlar dönüşte boş yol alıyor.</div>
+          ${hatlar.length ? `<table class="rapor"><tr><th>Hat</th><th>Gidiş</th><th>Dönüş</th><th>Denge</th><th>Araç</th></tr>
+          ${hatlar.map(x => `<tr><td>${esc(ilAd(x.h.a))}–${esc(ilAd(x.h.b))}</td><td>${N(Math.round(x.ab))}</td><td>${N(Math.round(x.ba))}</td><td class="${x.denge < 0.4 ? 'kotu' : ''}">${yuzde(x.denge)}</td><td>${x.arac}</td></tr>`).join('')}</table>` : '<div class="kucuk">Henüz hat yok.</div>'}</div>`
+    };
   }
   function reklamSay() {
     const b = bugunTarih();
@@ -1036,10 +1113,10 @@
   // ================== Görevler, çark, ödüller ==================
   function gorevSheet() {
     const b = bugunTarih();
-    const girisHazir = S.odul.girisTarih !== b;
+    const girisHazir = gunlukHak(S.odul.girisTarih);
     const sira = girisHazir ? (S.odul.girisSira % 7) : ((S.odul.girisSira - 1 + 7) % 7);
     const saatlik = Math.max(25000, S.netSaatlik || 0);
-    const carkHazir = S.odul.carkTarih !== b;
+    const carkHazir = gunlukHak(S.odul.carkTarih);
     const hazirB = G.BASARIM.filter(x => S.basarim[x.id] === 'hazir');
     return {
       baslik: 'Görevler ve ödüller',
@@ -1057,7 +1134,7 @@
   }
   let carkDonuyor = false, carkAci = 0;
   function carkSheet() {
-    const b = bugunTarih(); const hazir = S.odul.carkTarih !== b; const reklamHak = S.odul.carkReklamTarih !== b;
+    const hazir = gunlukHak(S.odul.carkTarih); const reklamHak = gunlukHak(S.odul.carkReklamTarih);
     let a0 = 0; const dilim = G.CARK.map(c => { const a1 = a0 + c.olas / 100 * 360; const r = { c, a0, a1 }; a0 = a1; return r; });
     const nok = (a, r) => { const rad = (a - 90) * Math.PI / 180; return [150 + Math.cos(rad) * r, 150 + Math.sin(rad) * r]; };
     const svg = dilim.map(d => { const [x0, y0] = nok(d.a0, 140), [x1, y1] = nok(d.a1, 140); const buyuk = d.a1 - d.a0 > 180 ? 1 : 0; const [tx, ty] = nok((d.a0 + d.a1) / 2, 95); const kisa = { para1: '💰', gem5: '💎5', bakim: '🔧', para2: '💰💰', gem15: '💎15', boost: '⚡', gem50: '💎50', kaplama: '🎨' }[d.c.id]; return `<path d="M150 150 L${x0.toFixed(1)} ${y0.toFixed(1)} A140 140 0 ${buyuk} 1 ${x1.toFixed(1)} ${y1.toFixed(1)} Z" fill="${d.c.renk}" stroke="#0d1526" stroke-width="2"/>${d.a1 - d.a0 > 8 ? `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${d.a1 - d.a0 > 30 ? 16 : 11}" text-anchor="middle" dominant-baseline="middle">${kisa}</text>` : ''}`; }).join('');
@@ -1073,7 +1150,7 @@
   function carkCevir(tur) {
     if (carkDonuyor) return;
     const b = bugunTarih();
-    if (tur === 'bedava') { if (S.odul.carkTarih === b) return; S.odul.carkTarih = b; }
+    if (tur === 'bedava') { if (!gunlukHak(S.odul.carkTarih)) return; S.odul.carkTarih = b; }
     let r = Math.random() * 100, sec = G.CARK[0], a0 = 0, aSec = 0;
     for (const c of G.CARK) { if (r < c.olas) { sec = c; aSec = a0 + c.olas / 100 * 360 * (0.2 + Math.random() * 0.6); break; } r -= c.olas; a0 += c.olas / 100 * 360; }
     carkAci = carkAci - (carkAci % 360) + 360 * 6 + (360 - aSec);
@@ -1086,10 +1163,10 @@
     const saatlik = Math.max(25000, S.netSaatlik || 0); let m = '';
     if (c.id === 'para1') { const x = Math.round(saatlik * 2 / 1000) * 1000; G.gelirEkle(S, 'diger', x); m = P(x); }
     else if (c.id === 'para2') { const x = Math.round(saatlik * 8 / 1000) * 1000; G.gelirEkle(S, 'diger', x); m = P(x); }
-    else if (c.id === 'gem5') { S.gem += 5; m = '5 💎'; } else if (c.id === 'gem15') { S.gem += 15; m = '15 💎'; } else if (c.id === 'gem50') { S.gem += 50; m = '50 💎'; }
+    else if (c.id === 'gem5') { G.gemEkle(S, 5); m = '5 💎'; } else if (c.id === 'gem15') { G.gemEkle(S, 15); m = '15 💎'; } else if (c.id === 'gem50') { G.gemEkle(S, 50); m = '50 💎'; }
     else if (c.id === 'bakim') { G.topluBakim(S, 100, true); m = 'Tüm filoya ücretsiz bakım'; }
     else if (c.id === 'boost') { S.boost.bitis = Math.max(S.boost.bitis, Date.now()) + 15 * 60e3; m = '15 dakika 2 kat gelir'; }
-    else if (c.id === 'kaplama') { const k = ['altin', 'mor', 'kirmizi', 'yesil'].find(x => !S.kaplama.sahip[x]); if (k) { S.kaplama.sahip[k] = true; m = G.KAPLAMA[k].ad + ' kaplaması'; } else { S.gem += 50; m = '50 💎'; } }
+    else if (c.id === 'kaplama') { const k = ['altin', 'mor', 'kirmizi', 'yesil'].find(x => !S.kaplama.sahip[x]); if (k) { S.kaplama.sahip[k] = true; m = G.KAPLAMA[k].ad + ' kaplaması'; } else { G.gemEkle(S, 50); m = '50 💎'; } }
     G.Ses('seviye'); G.Titresim('basari');
     modal(`<div class="buyuk">🎉</div><h2>Tebrikler!</h2><p>${m} kazandın.</p><button class="btn tam" data-a="modalKapat">Harika</button>`);
   }
@@ -1111,8 +1188,15 @@
   }
   function cevrimdisiKontrol() {
     if (!S || !S.sonAktif || UI.modalAcik) return;
-    const gecen = (Date.now() - S.sonAktif) / 1000;
-    S.sonAktif = Date.now();
+    const simdi = Date.now(); const z = G.saatKontrol(S, simdi);
+    const gecen = (simdi - S.sonAktif) / 1000;
+    S.sonAktif = simdi;
+    // Cihaz saati geri alınmışsa: çevrimdışı kazanç verilmez, 2 kat gelir süresi kaymaz.
+    if (!z.guvenilir || gecen < 0) {
+      if (!S.zaman.kilit) { S.zaman.kilit = true; S.zaman.geriSayi = (S.zaman.geriSayi || 0) + 1; if (S.boost.bitis > simdi) S.boost.bitis = Math.max(simdi, S.boost.bitis - z.geri); }
+      if (gecen < -600) toast('Cihaz saati geri alınmış görünüyor. Çevrimdışı kazanç ve günlük ödüller saat düzelene kadar bekletilir.', 'uyari');
+      return;
+    }
     if (gecen < 180 || !(S.netSaatlik > 0)) return;
     const tavan = (G.patronAktif(S) ? 12 : 8) * 3600;
     const sn = Math.min(gecen, tavan);
@@ -1294,15 +1378,29 @@
       case 'abonelikYonet': G.Satin.abonelikYonet(); break;
       case 'kodKullan': G.Satin.kodKullan(); break;
       case 'gizlilikFormu': hata(await G.Reklam.gizlilikFormu()); break;
-      case 'patronGem': if (G.patronAktif(S) && S.odul.patronTarih !== bugunTarih()) { S.odul.patronTarih = bugunTarih(); S.gem += 30; G.Ses('para'); toast('30 💎 eklendi.', 'basari'); ekranYenile(true); } break;
+      case 'patronGem': if (G.patronAktif(S) && gunlukHak(S.odul.patronTarih)) { S.odul.patronTarih = bugunTarih(); G.gemEkle(S, G.PATRON_GUNLUK_GEM); G.Ses('para'); toast(`${G.PATRON_GUNLUK_GEM} 💎 eklendi.`, 'basari'); kaydet(); ekranYenile(true); } break;
       case 'gemHarca': gemHarca(x); break;
       case 'kaplama': {
         const kp = G.KAPLAMA[x];
         if (S.kaplama.sahip[x]) { S.kaplama.secili = x; if (await onay(`${kp.ad} yeni araçlarda kullanılacak. Mevcut tüm araçlarına da uygulansın mı?`, 'Hepsine uygula')) S.arac.forEach(ar => { ar.kaplama = x; }); ekranYenile(true); }
-        else if (kp.fiyat > 0) { if (S.gem < kp.fiyat) { hata('Yeterli elmas yok.'); break; } if (await onay(`${kp.ad} kaplaması ${kp.fiyat} 💎 karşılığında alınsın mı?`, 'Al')) { S.gem -= kp.fiyat; S.kaplama.sahip[x] = true; S.kaplama.secili = x; G.Ses('para'); ekranYenile(true); } }
+        else if (kp.fiyat > 0) { if (S.gem < kp.fiyat) { hata('Yeterli elmas yok.'); break; } if (await onay(`${kp.ad} kaplaması ${kp.fiyat} 💎 karşılığında alınsın mı?`, 'Al')) { if (!G.gemHarca(S, kp.fiyat)) { hata('Yeterli elmas yok.'); break; } S.kaplama.sahip[x] = true; S.kaplama.secili = x; G.Ses('para'); ekranYenile(true); } }
         else toast(kp.ozel || 'Bu kaplama satılık değil.');
         break;
       }
+      case 'kozmetik': {
+        const [tur, k] = x.split(':'); const tablo = tur === 'logo' ? G.LOGO : G.TEMA; const d = tur === 'logo' ? S.logo : S.tema; const it = tablo[k];
+        if (!it) break;
+        if (d.sahip[k] || (it.patron && G.patronAktif(S))) { d.secili = k; uygulaGorunum(); kaydet(); ekranYenile(true); break; }
+        if (it.fiyat > 0) {
+          if (S.gem < it.fiyat) { hata('Yeterli elmas yok.'); break; }
+          if (await onay(`${it.ad} ${tur === 'logo' ? 'logosu' : 'harita teması'} ${it.fiyat} 💎 karşılığında alınsın mı?`, 'Al')) {
+            if (!G.gemHarca(S, it.fiyat)) { hata('Yeterli elmas yok.'); break; }
+            d.sahip[k] = true; d.secili = k; G.Ses('para'); uygulaGorunum(); kaydet(); ekranYenile(true);
+          }
+        } else toast(it.ozel || 'Bu öğe satılık değil.');
+        break;
+      }
+      case 'patronRapor': if (G.patronAktif(S)) sheetAc(patronRaporSheet, { canli: true }); else git('market'); break;
       case 'reklamOdul': await reklamOdul(x); break;
       // Görevler
       case 'gorevler': sheetAc(gorevSheet, { canli: true }); break;
@@ -1310,11 +1408,11 @@
       case 'gorevAl': { const g = G.gorevAl(S, +x); if (g) { G.Ses('para'); G.Titresim('basari'); toast(`Görev ödülü: ${g.gem} 💎 + ${P(g.para)}`, 'basari'); } sheetYenile(); break; }
       case 'basarimAl': { const b = G.basarimAl(S, x); if (b) { G.Ses('para'); toast(`🏆 ${b.ad}: +${b.gem} 💎`, 'basari'); } sheetYenile(); break; }
       case 'girisAl': {
-        const b = bugunTarih(); if (S.odul.girisTarih === b) break;
+        const b = bugunTarih(); if (!gunlukHak(S.odul.girisTarih)) break;
         const dun = new Date(Date.now() - 864e5); const dunT = dun.getFullYear() + '-' + String(dun.getMonth() + 1).padStart(2, '0') + '-' + String(dun.getDate()).padStart(2, '0');
         if (S.odul.girisTarih !== dunT) S.odul.girisSira = 0;
         const o = G.GIRIS_ODUL[S.odul.girisSira % 7]; const para = Math.round(Math.max(25000, (S.netSaatlik || 0) * o.para) / 1000) * 1000;
-        S.gem += o.gem; G.gelirEkle(S, 'diger', para); S.odul.girisTarih = b; S.odul.girisSira++;
+        G.gemEkle(S, o.gem); G.gelirEkle(S, 'diger', para); S.odul.girisTarih = b; S.odul.girisSira++;
         G.Ses('para'); toast(`Giriş ödülü: ${o.gem} 💎 + ${P(para)}`, 'basari'); sheetYenile(); kaydet(); break;
       }
       case 'carkAc': sheetAc(carkSheet); break;
@@ -1324,7 +1422,7 @@
       case 'gunRapor': sheetAc(gunRaporSheet); break;
       case 'cevrimdisiAl': { const k = (UI.cevrimdisi || 0) * (+x || 1); G.gelirEkle(S, 'diger', k); UI.cevrimdisi = 0; modalKapat(); G.Ses('para'); toast(`${P(k)} kasaya eklendi.`, 'basari'); kaydet(); break; }
       case 'ayarlar': sheetAc(ayarSheet); break;
-      case 'sifirla': if (await onay('Tüm ilerlemen silinecek ve oyun baştan başlayacak. Satın aldığın Reklamsız, Başlangıç Paketi ve Patron Kartı "Satın alımları geri yükle" ile geri gelir; harcanan elmaslar geri gelmez. Emin misin?', 'Sıfırla', true)) { await G.Depo.sil(); S = null; G.S = null; sheetKapat(); UI.vb = null; UI.basIl = null; baslangicEkrani(); } break;
+      case 'sifirla': if (await onay('Tüm ilerlemen silinecek ve oyun baştan başlayacak. Reklamsız, aktif Patron Kartı ve Başlangıç Paketinin kozmetikleri "Satın alımları geri yükle" ile geri gelir; elmaslar ve paketteki sermaye geri gelmez. Emin misin?', 'Sıfırla', true)) { await G.Depo.sil(); S = null; G.S = null; sheetKapat(); UI.vb = null; UI.basIl = null; baslangicEkrani(); } break;
     }
   }
   function el_kilitle(k) { document.body.style.pointerEvents = k ? 'none' : ''; }
@@ -1336,28 +1434,33 @@
     const sonuc = await G.Reklam.odullu();
     if (sonuc.hata) { hata(sonuc.hata); return; }
     G.Ses('para'); G.Titresim('basari');
-    if (tur === 'gem') { r.gem++; S.gem += 3; toast('+3 💎', 'basari'); }
+    if (tur === 'gem') { r.gem++; G.gemEkle(S, 3); toast('+3 💎', 'basari'); }
     else if (tur === 'boost') { r.boost++; S.boost.bitis = Math.max(S.boost.bitis, Date.now()) + 10 * 60e3; toast('10 dakika boyunca gelirler 2 kat!', 'basari'); }
     else if (tur === 'cevrim') { const k = (UI.cevrimdisi || 0) * 2; G.gelirEkle(S, 'diger', k); UI.cevrimdisi = 0; modalKapat(); toast(`${P(k)} kasaya eklendi!`, 'basari'); }
-    else if (tur === 'cark') { S.odul.carkReklamTarih = bugunTarih(); sheetYenile(); setTimeout(() => carkCevir('reklam'), 300); }
+    else if (tur === 'cark') { if (!gunlukHak(S.odul.carkReklamTarih)) return; S.odul.carkReklamTarih = bugunTarih(); sheetYenile(); setTimeout(() => carkCevir('reklam'), 300); }
     else if (tur === 'aday') { G.adayYenile(S); toast('Yeni adaylar geldi.', 'basari'); }
     else if (tur === 'ilan') { G.ikinciElYenile(S); toast('Yeni ilanlar geldi.', 'basari'); }
     else if (tur.startsWith('bakim:')) { G.bakimYap(S, +tur.split(':')[1], true); toast('Ücretsiz bakım yapıldı.', 'basari'); }
     kaydet(); if (UI.sheet) sheetYenile(); ekranYenile(true);
   }
   function gemHarca(id) {
-    const fiyat = { aday: 3, ilan: 3 }[id] || (G.ELMAS_MARKET.find(x => x.id === id) || {}).gem;
-    if (!fiyat || S.gem < fiyat) { hata('Yeterli elmas yok.'); return; }
-    const saatlik = Math.max(25000, S.netSaatlik || 0);
-    S.gem -= fiyat;
+    const it = G.ELMAS_MARKET.find(x => x.id === id); if (!it) return;
+    const k = elmasKullanim(); const kul = k[id] || 0;
+    if (it.gunluk && kul >= it.gunluk) { hata('Bugünkü hakkın doldu. Yarın yenilenir.'); return; }
+    if (id === 'tamir' && !S.arac.some(a => a.ariza > 0 || a.mola > 0)) { hata('Şu an tamirde ya da molada araç yok.'); return; }
+    if (!G.gemHarca(S, it.gem)) { hata('Yeterli elmas yok.'); return; }
+    k[id] = kul + 1;
     if (id === 'aday') G.adayYenile(S);
     else if (id === 'ilan') G.ikinciElYenile(S);
-    else if (id === 'boost60') S.boost.bitis = Math.max(S.boost.bitis, Date.now()) + 60 * 60e3;
-    else if (id === 'boost240') S.boost.bitis = Math.max(S.boost.bitis, Date.now()) + 240 * 60e3;
-    else if (id === 'para') G.gelirEkle(S, 'diger', Math.round(saatlik * 3 / 1000) * 1000);
     else if (id === 'bakim') G.topluBakim(S, 100, true);
-    G.Ses('para'); toast('Tamamlandı! 💎 -' + fiyat, 'basari'); kaydet();
+    else if (id === 'tamir') S.arac.forEach(a => { if (a.ariza > 0 || a.mola > 0) { a.ariza = 0; a.mola = 0; a.molaNeden = null; } });
+    G.Ses('para'); toast('Tamamlandı! 💎 -' + it.gem, 'basari'); kaydet();
     if (UI.sheet) sheetYenile(); ekranYenile(true);
+  }
+  function elmasKullanim() {
+    const b = bugunTarih(); const e = S.odul.elmas || {};
+    if (e.tarih !== b) { S.odul.elmas = { tarih: b }; }
+    return S.odul.elmas;
   }
   function degisti(e) {
     const el = e.target; const c = el.dataset && el.dataset.c; if (!c) return;

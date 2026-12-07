@@ -14,6 +14,9 @@ function kontrol(s, an) {
   const sayi = (v, ad) => { if (typeof v !== 'number' || !isFinite(v)) kaydet('NaN:' + ad, `${an} ${ad}=${v}`); };
   sayi(s.para, 'para'); sayi(s.gem, 'gem'); sayi(s.xp, 'xp'); sayi(s.itibar, 'itibar');
   if (s.gem < 0) kaydet('negatif elmas', an + ' ' + s.gem);
+  const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
+  if (G.paraHata) { kaydet('reddedilen para işlemi', an + ' ' + G.paraHata); G.paraHata = 0; }
+  if (!Number.isInteger(s.gem)) kaydet('elmas tam sayı değil', an + ' ' + s.gem);
   for (const il in s.sube) for (const b of s.sube[il].dagQ) { if (!(b.n >= -1e-6) || !isFinite(b.v)) kaydet('bozuk dağıtım kuyruğu', an + JSON.stringify(b)); }
   for (const h of s.hat) for (const q of [h.qAB, h.qBA, h.yolda]) for (const b of q) { if (!(b.n >= -1e-6) || !isFinite(b.v)) kaydet('bozuk hat kuyruğu', an); if (!s.sube[b.d] && !b.varis) kaydet('şubesi olmayan hedef kuyrukta', an + ' ' + b.d); }
   for (const a of s.arac) {

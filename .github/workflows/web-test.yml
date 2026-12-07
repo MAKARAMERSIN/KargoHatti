@@ -1,4 +1,4 @@
-name: Ekonomi testi
+name: Oyun testleri
 
 on:
   push:
@@ -17,3 +17,7 @@ jobs:
         run: for f in js/*.js; do node --check "$f"; done
       - name: 60 günlük ekonomi simülasyonu
         run: node tools/sim_test.js mugla 60
+      - name: Kayıt ve satın alma güvenliği (A0)
+        run: node tools/a0_test.js
+      - name: Rastgele eylem testi
+        run: node tools/fuzz_test.js 3 90

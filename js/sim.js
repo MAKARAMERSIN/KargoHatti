@@ -93,7 +93,7 @@
   // ---- Yeni oyun ----
   G.yeniOyun = function (merkezIl, sirketAdi) {
     const s = {
-      v: 1, sirket: sirketAdi || 'Kargo Hattı', merkezIl,
+      v: G.KAYIT_SURUMU, sirket: sirketAdi || 'Kargo Hattı', merkezIl,
       para: G.BASLANGIC_PARA, gem: 20, xp: 0, seviye: 1, itibar: 55,
       gun: 1, saat: 8, mutlak: 8, kalanSaat: 0,
       sube: {}, hat: [], arac: [], per: [], aday: [], ikinciEl: [],
@@ -104,7 +104,9 @@
       ayar: { taseron: true, fiyat: 'normal', otoBakim: false, kasko: false, ses: true, titresim: true, bildirim: false },
       yolLog: [],
       boost: { bitis: 0 }, kaplama: { secili: 'standart', sahip: { standart: true } },
-      market: { reklamsiz: false, baslangic: false, patronBitis: 0, ilkAlim: {}, islenen: {} },
+      market: { reklamsiz: false, baslangic: false, patronBitis: 0, ilkBonus: false, islenen: {}, iade: {} },
+      logo: { secili: 'kutu', sahip: { kutu: true } }, tema: { secili: 'gece', sahip: { gece: true } },
+      zaman: { enIleri: Date.now(), geriSayi: 0 },
       odul: { girisTarih: '', girisSira: 0, carkTarih: '', carkReklamTarih: '' },
       reklam: { tarih: '', sayi: 0, sonGecis: 0 },
       tut: { adim: 0, ipucu: {} }, oyunSuresi: 0, sonKayit: Date.now(),
@@ -143,8 +145,45 @@
       teslim: 0, gec: 0, partner: 0, hasar: 0, gelen: 0, kacan: 0, olay: 0, olayTutar: 0
     };
   }
-  G.gelirEkle = function (s, tur, x) { s.para += x; s.gunluk.gelir[tur] = (s.gunluk.gelir[tur] || 0) + x; s.ist.gelir += x; };
-  G.giderEkle = function (s, tur, x) { s.para -= x; s.gunluk.gider[tur] = (s.gunluk.gider[tur] || 0) + x; };
+  // ---- Para ve elmas: tek giriş noktası. NaN, sonsuz ve aşırı değerler reddedilir. ----
+  const PARA_TAVAN = 1e14, GEM_TAVAN = 9999999;
+  const gecerliTutar = x => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= PARA_TAVAN;
+  G.paraHata = 0;
+  G.gelirEkle = function (s, tur, x) {
+    if (!gecerliTutar(x)) { G.paraHata++; return false; }
+    s.para = Math.max(-PARA_TAVAN, Math.min(PARA_TAVAN, s.para + x)); s.gunluk.gelir[tur] = (s.gunluk.gelir[tur] || 0) + x; s.ist.gelir += x; return true;
+  };
+  G.giderEkle = function (s, tur, x) {
+    if (!gecerliTutar(x)) { G.paraHata++; return false; }
+    s.para = Math.max(-PARA_TAVAN, Math.min(PARA_TAVAN, s.para - x)); s.gunluk.gider[tur] = (s.gunluk.gider[tur] || 0) + x; return true;
+  };
+  G.gemEkle = function (s, n) {
+    if (!Number.isInteger(n) || n <= 0 || n > GEM_TAVAN) { G.paraHata++; return 0; }
+    const once = s.gem; s.gem = Math.min(GEM_TAVAN, s.gem + n); return s.gem - once;
+  };
+  G.gemHarca = function (s, n) {
+    if (!Number.isInteger(n) || n <= 0 || !(s.gem >= n)) return false;
+    s.gem -= n; return true;
+  };
+  // Elmas geri alma (iade): bakiye sıfırın altına inmez. Düşülen miktarı döndürür.
+  G.gemDus = function (s, n) {
+    if (!Number.isInteger(n) || n <= 0) return 0;
+    const d = Math.min(s.gem, n); s.gem -= d; return d;
+  };
+
+  // ---- Saat güvenliği: cihaz saati geri alınırsa zamana bağlı ödüller durur ----
+  const SAAT_TOLERANS = 10 * 60e3, SAAT_KILIT_TAVAN = 48 * 3600e3;
+  G.saatKontrol = function (s, simdi) {
+    simdi = simdi || Date.now();
+    const z = s.zaman || (s.zaman = { enIleri: simdi, geriSayi: 0 });
+    if (simdi >= z.enIleri) { z.enIleri = simdi; z.kilit = false; return { guvenilir: true, geri: 0 }; }
+    const geri = z.enIleri - simdi;
+    if (geri <= SAAT_TOLERANS) { z.kilit = false; return { guvenilir: true, geri: 0 }; }
+    // Kilit en fazla 48 saat sürer: yanlışlıkla ileri alınmış saat oyuncuyu uzun süre cezalandırmaz.
+    if (geri > SAAT_KILIT_TAVAN) z.enIleri = simdi + SAAT_KILIT_TAVAN;
+    return { guvenilir: false, geri };
+  };
+  G.saatGuvenilir = (s, simdi) => G.saatKontrol(s, simdi).guvenilir;
 
   // ---- Sorgular ----
   G.subeSayisi = s => Object.keys(s.sube).length;
@@ -167,7 +206,10 @@
   const talepFiyatCarpan = s => ({ ucuz: 1.15, normal: 1, premium: 0.85 })[s.ayar.fiyat];
   G.boostAktif = s => s.boost.bitis > Date.now();
   G.patronAktif = s => s.market.patronBitis > Date.now();
-  G.gelirCarpan = s => (G.boostAktif(s) ? 2 : 1) * (G.patronAktif(s) ? 1.1 : 1);
+  G.gelirCarpan = s => (G.boostAktif(s) ? 2 : 1);
+  // Patron'a özel logo/tema yalnızca abonelik aktifken geçerli; değilse varsayılan gösterilir.
+  G.etkinLogo = s => { const k = s.logo && s.logo.secili; return (G.LOGO[k] && (!G.LOGO[k].patron || G.patronAktif(s))) ? k : 'kutu'; };
+  G.etkinTema = s => { const k = s.tema && s.tema.secili; return (G.TEMA[k] && (!G.TEMA[k].patron || G.patronAktif(s))) ? k : 'gece'; };
 
   function etkiCarpan(s, tur, il) {
     let c = 1;
@@ -573,7 +615,7 @@
     while (s.xp >= G.xpGerek(s.seviye)) {
       s.seviye++;
       const acar = G.SEVIYE_ACAR[s.seviye];
-      s.gem += 5;
+      G.gemEkle(s, 5);
       bildir(s, 'seviye', `Seviye ${s.seviye}! +5 elmas` + (acar ? `. Açılan: ${acar}` : ''), { seviye: s.seviye });
     }
   }
@@ -959,7 +1001,7 @@
   G.gorevAl = function (s, id) {
     const g = s.gorev && s.gorev.liste.find(x => x.id === id);
     if (!g || g.alindi || g.ilerleme < g.hedef) return null;
-    g.alindi = true; s.gem += g.gem; G.gelirEkle(s, 'diger', g.para); return g;
+    g.alindi = true; G.gemEkle(s, g.gem); G.gelirEkle(s, 'diger', g.para); return g;
   };
 
   function basarimKontrol(s) {
@@ -971,7 +1013,7 @@
   G.basarimKontrol = basarimKontrol;
   G.basarimAl = function (s, id) {
     if (s.basarim[id] !== 'hazir') return null;
-    const b = G.BASARIM.find(x => x.id === id); s.basarim[id] = 'alindi'; s.gem += b.gem; return b;
+    const b = G.BASARIM.find(x => x.id === id); s.basarim[id] = 'alindi'; G.gemEkle(s, b.gem); return b;
   };
 
   // ---- Olaylar ----
@@ -1158,17 +1200,70 @@
   };
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
+  // ================== Kayıt doğrulama ve sürüm göçü ==================
+  G.KAYIT_SURUMU = 2;
+  // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
+  G.kayitHatasi = function (s) {
+    if (!s || typeof s !== 'object') return 'nesne değil';
+    if (!s.sube || typeof s.sube !== 'object' || !Object.keys(s.sube).length) return 'şube yok';
+    if (!s.merkezIl || !s.sube[s.merkezIl]) return 'merkez yok';
+    if (!Array.isArray(s.arac) || !Array.isArray(s.per) || !Array.isArray(s.hat)) return 'liste eksik';
+    if (!(typeof s.para === 'number' && Number.isFinite(s.para))) return 'para bozuk';
+    if (!(typeof s.gem === 'number' && Number.isFinite(s.gem) && s.gem >= 0)) return 'elmas bozuk';
+    if (!(Number.isFinite(s.xp) && Number.isInteger(s.seviye) && s.seviye >= 1)) return 'seviye bozuk';
+    if (!(Number.isInteger(s.gun) && s.gun >= 1)) return 'gün bozuk';
+    if (s.arac.some(a => !a || !a.yer || !G.ARAC[a.tip])) return 'araç bozuk';
+    return null;
+  };
+  // İşlem kayıtlarını sınırla: en yeni N tanesi kalır.
+  function sinirla(o, n) {
+    const k = Object.keys(o); if (k.length <= n) return o;
+    const z = x => (o[x] && typeof o[x] === 'object' ? o[x].z : o[x]) || 0;
+    k.sort((a, b) => z(b) - z(a)).slice(n).forEach(x => { delete o[x]; });
+    return o;
+  }
+  G.islemSinirla = s => { sinirla(s.market.islenen, 300); sinirla(s.market.iade, 300); };
+
+  // Sürümden sürüme sıralı göç adımları. Her adım bir önceki sürümün kaydını bir sonrakine taşır.
+  const GOC = {
+    2: function (s) {
+      const m = s.market || {};
+      // İlk alım bonusu artık paket başına değil hesap başına tek seferlik.
+      m.ilkBonus = !!(m.ilkAlim && Object.keys(m.ilkAlim).length);
+      delete m.ilkAlim;
+      const isl = {}; Object.keys(m.islenen || {}).forEach(id => { isl[id] = { z: 0 }; }); m.islenen = isl;
+      m.iade = m.iade || {};
+      s.market = m;
+      s.logo = s.logo || { secili: 'kutu', sahip: { kutu: true } };
+      if (m.baslangic) s.logo.sahip.kurucu = true;
+      s.tema = s.tema || { secili: 'gece', sahip: { gece: true } };
+      s.zaman = { enIleri: Math.max(Date.now(), s.sonAktif || 0), geriSayi: 0 };
+    }
+  };
+
   // Kayıt sürümü yükseltme / eksik alan tamamlama
   G.kayitDuzelt = function (s) {
+    const v = Number.isInteger(s.v) ? s.v : 1;
+    for (let i = v + 1; i <= G.KAYIT_SURUMU; i++) if (GOC[i]) GOC[i](s);
+    if (v < G.KAYIT_SURUMU) s.v = G.KAYIT_SURUMU;
     s.ayar = Object.assign({ taseron: true, fiyat: 'normal', otoBakim: false, ses: true, titresim: true, bildirim: false }, s.ayar || {});
-    s.market = Object.assign({ reklamsiz: false, baslangic: false, patronBitis: 0, ilkAlim: {}, islenen: {} }, s.market || {});
+    s.market = Object.assign({ reklamsiz: false, baslangic: false, patronBitis: 0, ilkBonus: false, islenen: {}, iade: {} }, s.market || {});
     s.odul = Object.assign({ girisTarih: '', girisSira: 0, carkTarih: '', carkReklamTarih: '' }, s.odul || {});
     s.reklam = Object.assign({ tarih: '', sayi: 0, sonGecis: 0 }, s.reklam || {});
     s.kaplama = s.kaplama || { secili: 'standart', sahip: { standart: true } };
+    s.logo = s.logo || { secili: 'kutu', sahip: { kutu: true } };
+    s.tema = s.tema || { secili: 'gece', sahip: { gece: true } };
+    if (!G.LOGO[s.logo.secili]) s.logo.secili = 'kutu';
+    if (!G.TEMA[s.tema.secili]) s.tema.secili = 'gece';
+    s.zaman = Object.assign({ enIleri: Date.now(), geriSayi: 0 }, s.zaman || {});
+    if (!Number.isFinite(s.zaman.enIleri)) s.zaman.enIleri = Date.now();
+    s.gem = Math.max(0, Math.floor(s.gem));
+    s.boost = s.boost || { bitis: 0 };
     s.bildirim = s.bildirim || []; s.etki = s.etki || []; s.kredi = s.kredi || []; s.yolLog = s.yolLog || [];
     s.hat.forEach(h => { h.yolda = h.yolda || []; h.qAB = h.qAB || []; h.qBA = h.qBA || []; });
     s.arac.forEach(a => { if ((a.yer.t === 's' && (!G.ARAC[a.tip].yerel || !s.sube[a.yer.il])) || (a.yer.t === 'h' && !s.hat.some(h => h.id === a.yer.id))) a.yer = { t: 'g' }; });
     if (!s.gunluk) gunlukSifirla(s);
+    G.islemSinirla(s);
     yonlendirmeKur(s);
     return s;
   };
