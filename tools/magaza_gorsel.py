@@ -13,6 +13,7 @@ FS = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
 SAHNELER = [
     ('harita', 'TÜRKİYE\'Yİ BAĞLA', '81 il, tek kargo ağı'),
     ('filo', 'FİLONU BÜYÜT', 'Motokuryeden tıra, kargo uçağına'),
+    ('op', 'CANLI TAKİP', 'Hangi kamyon nerede, anında gör'),
     ('ag', 'HATLARI KUR', 'Şehirleri bağla, kazancın tamamı senin'),
     ('finans', 'KASAYI DOLDUR', 'Her kuruşu gör, kârını büyüt'),
     ('gorev', 'HER GÜN ÖDÜL', 'Görevler, şans çarkı ve başarımlar'),
@@ -34,11 +35,17 @@ def ekran_al():
         time.sleep(1.4)
         pg.evaluate("() => { const e=document.querySelector('.nuri'); if(e) e.remove(); }")
         pg.screenshot(path=f'{out}/ham-harita.png'); yollar['harita'] = f'{out}/ham-harita.png'
-        pg.click('nav [data-x="filo"]'); time.sleep(0.6)
+        pg.click('[data-a="haritaMod"][data-x="op"]'); time.sleep(0.8)
+        pg.evaluate("() => document.getElementById('ekran').scrollTop = 560"); time.sleep(0.3)
+        pg.screenshot(path=f'{out}/ham-op.png'); yollar['op'] = f'{out}/ham-op.png'
+        pg.click('[data-a="haritaMod"][data-x="harita"]'); time.sleep(0.4)
+        pg.click('nav [data-x="filo"]'); time.sleep(0.4); pg.click('#ekran [data-a="aracAlAc"]'); time.sleep(0.6)
         pg.screenshot(path=f'{out}/ham-filo.png'); yollar['filo'] = f'{out}/ham-filo.png'
+        pg.click('#sheet [data-a="sheetKapat"]'); time.sleep(0.4)
         pg.click('nav [data-x="ag"]'); time.sleep(0.4); pg.click('[data-a="agSek"][data-x="hat"]'); time.sleep(0.6)
         pg.screenshot(path=f'{out}/ham-ag.png'); yollar['ag'] = f'{out}/ham-ag.png'
         pg.click('nav [data-x="finans"]'); time.sleep(0.6)
+        pg.evaluate("() => document.getElementById('ekran').scrollTop = 470"); time.sleep(0.3)
         pg.screenshot(path=f'{out}/ham-finans.png'); yollar['finans'] = f'{out}/ham-finans.png'
         pg.click('nav [data-x="harita"]'); time.sleep(0.5); pg.click('[data-a="gorevler"]'); time.sleep(0.8)
         pg.screenshot(path=f'{out}/ham-gorev.png'); yollar['gorev'] = f'{out}/ham-gorev.png'

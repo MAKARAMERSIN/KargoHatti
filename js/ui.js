@@ -29,6 +29,8 @@
     } else baslangicEkrani();
     G.UygulamaOlaylari(duraklat, devam);
     document.addEventListener('click', tikla);
+    document.addEventListener('pointerdown', () => { UI.dokunma = performance.now(); }, true);
+    document.addEventListener('scroll', () => { UI.dokunma = performance.now(); }, true);
     document.addEventListener('change', degisti);
     document.addEventListener('input', yazildi);
     $('#perde').addEventListener('click', () => { if (UI.sheet && performance.now() - (UI.sheetAcilis || 0) > 450) sheetKapat(); });
@@ -104,18 +106,21 @@
     UI.sekme = sekme;
     document.querySelectorAll('nav.alt button').forEach(b => b.classList.toggle('on', b.id === 'nav-' + sekme));
     const m = $('#main');
-    if (sekme === 'harita') { m.innerHTML = haritaHTML(); haritaKur(); }
+    if (sekme === 'harita' && UI.haritaMod === 'op') { m.innerHTML = `<div class="ekran" id="ekran"></div>`; ekranYenile(true); }
+    else if (sekme === 'harita') { m.innerHTML = haritaHTML(); haritaKur(); }
     else { m.innerHTML = `<div class="ekran" id="ekran"></div>`; ekranYenile(true); }
   }
 
   function ekranYenile(zorla) {
     if (!S) return;
-    if (UI.sekme === 'harita') { haritaGuncelle(); haritaAltGuncelle(); return; }
+    if (UI.sekme === 'harita' && UI.haritaMod !== 'op') { haritaGuncelle(); haritaAltGuncelle(); return; }
     const e = $('#ekran'); if (!e) return;
     if (!zorla && performance.now() - UI.dokunma < 1200) return;
     const st = e.scrollTop;
-    const f = { filo: filoHTML, ag: agHTML, finans: finansHTML, market: marketHTML }[UI.sekme];
-    e.innerHTML = f();
+    if (!zorla && document.activeElement && document.activeElement.tagName === 'SELECT') return;
+    const f = { harita: operasyonHTML, filo: filoHTML, ag: agHTML, finans: finansHTML, market: marketHTML }[UI.sekme];
+    const html = f(); if (!zorla && html === UI.sonEkranHtml) return; UI.sonEkranHtml = html;
+    e.innerHTML = html;
     e.scrollTop = st;
   }
 
@@ -129,9 +134,9 @@
       S.oyunSuresi += dt / 1000;
       bildirimleriIsle();
       if (t - UI.sonUst > 400) { UI.sonUst = t; ustGuncelle(); }
-      if (t - UI.sonYenile > 2000) { UI.sonYenile = t; ekranYenile(false); if (UI.sheet && UI.sheet.canli) sheetYenile(); }
+      if (t - UI.sonYenile > 2000 && t - UI.dokunma > 1500) { UI.sonYenile = t; ekranYenile(false); if (UI.sheet && UI.sheet.canli) sheetYenile(true); }
       if (t - UI.sonKayit > 10000) { UI.sonKayit = t; kaydet(); }
-      if (UI.sekme === 'harita') haritaAnimasyon(t);
+      if (UI.sekme === 'harita' && UI.haritaMod !== 'op') haritaAnimasyon(t);
     }
     requestAnimationFrame(dongu);
   }
@@ -205,10 +210,13 @@
     sheetYenile();
     $('#perde').classList.add('on'); $('#sheet').classList.add('on');
   }
-  function sheetYenile() {
+  function sheetYenile(otomatik) {
     if (!UI.sheet) return;
     const r = UI.sheet.fn(); const ic = $('#sheet .ic'); const st = ic.scrollTop;
-    $('#sheet .bas').innerHTML = `<h2>${r.baslik}</h2><button class="ikonbtn" data-a="sheetKapat">✕</button>`;
+    const bas = `<h2>${r.baslik}</h2><button class="ikonbtn" data-a="sheetKapat">✕</button>`;
+    if (otomatik && UI.sheet.sonBas === bas && UI.sheet.sonHtml === r.html) return; // değişiklik yoksa dokunma
+    UI.sheet.sonBas = bas; UI.sheet.sonHtml = r.html;
+    $('#sheet .bas').innerHTML = bas;
     ic.innerHTML = r.html; ic.scrollTop = st;
   }
   function sheetKapat() { UI.sheet = null; $('#perde').classList.remove('on'); $('#sheet').classList.remove('on'); ekranYenile(true); }
@@ -225,6 +233,7 @@
   // ================== Harita ==================
   function haritaHTML() {
     return `<div id="harita"></div>
+      <div class="harita-mod"><div class="seg" style="margin:0;position:static;box-shadow:none"><button class="on" data-a="haritaMod" data-x="harita">🗺️ Harita</button><button data-a="haritaMod" data-x="op">📡 Operasyon</button></div></div>
       <div class="zoom"><button class="ikonbtn" data-a="zoom" data-x="0.7">＋</button><button class="ikonbtn" data-a="zoom" data-x="1.4">－</button><button class="ikonbtn" data-a="zoom" data-x="merkez">◎</button></div>
       <div class="harita-alt" id="haritaAlt"></div>`;
   }
@@ -318,9 +327,10 @@
     }
     for (const h of S.hat) {
       const araclar = UI.anim.hg[h.id] || []; if (!araclar.length) continue;
-      const y = hatYol(h); const per = 5000 + h.km * 12; const n = Math.min(4, araclar.length);
+      const y = hatYol(h); const n = Math.min(6, araclar.length);
       for (let i = 0; i < n; i++) {
-        let u = ((t / per) + i / n) % 1; const geri = u > 0.5; u = geri ? 2 - u * 2 : u * 2;
+        const sd = G.seferDurum(S, araclar[i]); if (!sd) continue;
+        let u = sd.asama === 'yolda' ? (sd.nereden === h.a ? sd.ilerleme : 1 - sd.ilerleme) : (sd.yer === h.a ? 0 : 1);
         const x = (1 - u) * (1 - u) * y.a.cx + 2 * (1 - u) * u * y.cx + u * u * y.b.cx;
         const yy = (1 - u) * (1 - u) * y.a.cy + 2 * (1 - u) * u * y.cy + u * u * y.b.cy;
         html += `<circle cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="2.2" fill="${renk(araclar[i].kaplama)}" stroke="#0b1322" stroke-width=".8"/>`;
@@ -460,7 +470,8 @@
     const reklamBakim = !a.ariza && a.durum < 90;
     return {
       baslik: `${t.ikon} ${esc(a.plaka)}`,
-      html: `<div class="izgara">
+      html: `<div class="kart" style="display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,#1e2c4a,#121d33)">${aracSVG(a.tip, kpRenk(a.kaplama), 'aracbuyuk')}<div class="kb">${aracSimdi(a)}</div></div>
+      <div class="izgara">
         <div class="ist"><span class="kucuk">Tip</span><b>${t.ad}</b></div>
         <div class="ist"><span class="kucuk">Durum</span><b class="${a.durum < 40 ? 'bad' : ''}">%${Math.round(a.durum)}${a.ariza > 0 ? ' · arızalı' : ''}</b></div>
         <div class="ist"><span class="kucuk">Yaş / km</span><b>${Math.floor(a.yas)} gün · ${N(a.km)}</b></div>
@@ -480,12 +491,24 @@
       </div>
       <h3>Kaplama</h3>
       <div class="cipler">${Object.keys(S.kaplama.sahip).map(k => `<button class="cip ${a.kaplama === k ? 'on' : ''}" data-a="kaplamaAta" data-x="${a.id}:${k}"><span style="color:${G.KAPLAMA[k].renk}">●</span> ${G.KAPLAMA[k].ad}</button>`).join('')}</div>
+      <h3>Olay geçmişi</h3>
+      ${olayAkisi(S.yolLog.filter(o => o.arac === a.id).slice(0, 8))}
       <h3>Alım-satım</h3>
       <div class="btnler">
         <button class="btn ikincil" data-a="yenile" data-x="${a.id}">♻️ Sıfırıyla değiştir · ${P(Math.max(0, t.fiyat - deger))}</button>
         <button class="btn tehlike" data-a="aracSat" data-x="${a.id}">Sat · ${P(deger)}</button>
       </div>`
     };
+  }
+  function aracSimdi(a) {
+    if (a.yer.t === 'g') return '<b>Garajda</b><div class="kucuk">Çalışmıyor. Bir şubeye ya da hatta taşı.</div>';
+    if (!a.sofor) return '<b class="warn">Şoför bekliyor</b><div class="kucuk">Şoför atanana kadar çalışmaz.</div>';
+    if (a.ariza > 0) return `<b class="bad">Tamirde</b><div class="kucuk">${Math.ceil(a.ariza)} saat sonra yola çıkar.</div>`;
+    if (a.mola > 0) return `<b class="warn">⚠ ${esc(a.molaNeden || 'Mola')}</b><div class="kucuk">${Math.ceil(a.mola)} saat bekleyecek.</div>`;
+    const sd = G.seferDurum(S, a);
+    if (sd) return `<b>${esc(sd.metin)}</b><div class="kucuk">${N(sd.yuk)} paket · ${sd.asama === 'yolda' ? 'varış ' + saatYaz(sd.kalanSa) : 'yükleme sürüyor'}</div>${cubuk(sd.ilerleme, 'var(--acc)')}`;
+    const mesai = S.saat >= G.MESAI_BAS && S.saat < G.MESAI_BIT;
+    return `<b>${mesai ? 'Şehir içinde dağıtımda' : 'Mesai dışı, şubede'}</b><div class="kucuk">${esc(yerAd(S, a.yer))} · mesai 08:00–21:00</div>`;
   }
   function aracAlSheet(yerOn) {
     UI.alim = UI.alim || { tip: 'panelvan', adet: 1, soforlu: true, yer: null };
@@ -497,18 +520,43 @@
     if (!yerler.some(y => y.v === al.yer)) al.yer = (yerler.find(y => y.bos > 0) || yerler[0] || {}).v || null;
     const top = t.fiyat * al.adet;
     const kilit = t.seviye > S.seviye;
-    const tipKart = k => { const x = G.ARAC[k]; const kl = x.seviye > S.seviye; return `<button class="kart tik" style="text-align:left;margin:0;${al.tip === k ? 'border-color:var(--acc)' : ''}${kl ? ';opacity:.5' : ''}" data-a="alimTip" data-x="${k}"><div style="font-size:24px">${x.ikon}</div><b style="font-size:14px">${x.ad}</b><div class="kucuk">${kl ? '🔒 Seviye ' + x.seviye : P(x.fiyat)}</div><div class="kucuk">${x.yerel ? N(x.kap) + ' paket/gün' : ''}${x.yerel && x.hat ? ' · ' : ''}${x.hat ? N(x.hatKap) + '/sefer' : ''}</div></button>`; };
+    const renk = kpRenk(S.kaplama.secili);
+    const tipKart = k => { const x = G.ARAC[k]; const kl = x.seviye > S.seviye; return `<button class="kart tik" style="margin:0;padding:8px;text-align:center;flex:0 0 108px;${al.tip === k ? 'border-color:var(--acc);background:#2a1c10' : ''}${kl ? ';opacity:.5' : ''}" data-a="alimTip" data-x="${k}">${aracSVG(k, kl ? '#4b5563' : renk, 'aracres')}<b style="font-size:12.5px;display:block">${x.ad}</b><div class="kucuk">${kl ? '🔒 Sv ' + x.seviye : kisaPara(x.fiyat) + ' ₺'}</div></button>`; };
+    // özellikler (kategorisinde en iyiye göre)
+    const yerelTipler = G.ARAC_SIRA.filter(k => G.ARAC[k].yerel), hatTipler = G.ARAC_SIRA.filter(k => G.ARAC[k].hat);
+    const mxKap = Math.max(...yerelTipler.map(k => G.ARAC[k].kap)), mxHk = Math.max(...hatTipler.filter(k => k !== 'ucak').map(k => G.ARAC[k].hatKap));
+    const dayan = 1 - (t.asinma - 0.3) / 0.9;
+    const ozel = [
+      t.yerel ? ozellikCubuk('Şehir içi dağıtım', t.kap / mxKap, N(t.kap) + ' paket/gün') : '',
+      t.hat ? ozellikCubuk('Sefer kapasitesi', Math.min(1, t.hatKap / mxHk), N(t.hatKap) + ' paket') : '',
+      t.hat ? ozellikCubuk('Hız', Math.min(1, t.hiz / 100), t.hiz + ' km/sa') : '',
+      ozellikCubuk('Yakıt tasarrufu', t.yerel && !t.hat ? 1 - t.yakitGun / 2600 : 1 - (t.yakitKm || 9) / 30, t.yerel && !t.hat ? P(t.yakitGun) + '/gün' : P(t.yakitKm) + '/km'),
+      ozellikCubuk('Dayanıklılık', dayan, ['Düşük', 'Orta', 'İyi', 'Çok iyi'][Math.min(3, Math.floor(dayan * 4))])
+    ].join('');
+    const th = aracTahmin(al.tip, yerCoz(al.yer));
+    const p = G.ROL[t.rol]; const maas = al.soforlu ? p.maasMin * 1.1 : 0;
     return {
       baslik: 'Araç al',
-      html: `<div class="izgara">${G.ARAC_SIRA.map(tipKart).join('')}</div>
+      html: `<div class="cipler" style="gap:8px;padding-bottom:8px">${G.ARAC_SIRA.map(tipKart).join('')}</div>
+        <div class="kart" style="background:linear-gradient(160deg,#1e2c4a,#121d33)">
+          <div style="display:flex;align-items:center;gap:12px">${aracSVG(al.tip, renk, 'aracbuyuk')}<div class="kb"><b style="font-size:18px;white-space:normal">${t.ikon} ${t.ad}</b><div class="kucuk">${t.yerel && t.hat ? 'Şehir içi ya da hatlarda' : t.yerel ? 'Şehir içi dağıtım' : 'Şehirler arası hatlar'} · ${G.ROL[t.rol].ad} gerekir</div><div style="font-size:20px;font-weight:800;margin-top:4px">${P(t.fiyat)}</div></div></div>
+          ${ozel}
+          ${t.merkez ? '<p class="kucuk">Kargo uçağı yalnızca iki ucunda aktarma merkezi olan hatlarda uçar.</p>' : ''}
+        </div>
+        ${kilit ? `<div class="kart warn">🔒 ${t.ad} seviye ${t.seviye}'de açılır. Şu an seviye ${S.seviye}.</div>` : `
         <h3>Nereye?</h3>
         ${yerler.length ? `<select data-c="alimYer">${yerler.map(y => `<option value="${y.v}" ${y.v === al.yer ? 'selected' : ''}>${esc(y.ad)}</option>`).join('')}</select>` : `<p class="kucuk warn">${t.hat && !t.yerel ? 'Bu araç bir hatta çalışır. Önce Ağ › Hatlar bölümünden hat kur.' : 'Uygun yer yok.'}</p>`}
-        ${t.merkez ? '<p class="kucuk">Kargo uçağı yalnızca iki ucunda aktarma merkezi olan hatlarda uçar.</p>' : ''}
+        ${th ? `<div class="kart" style="margin-top:10px"><b>Tahmini katkı <span class="kucuk">(araç başına)</span></b>
+          <div class="ksat" style="margin:8px 0 2px"><span class="kucuk" style="flex:1">Şu anki kapasite → ihtiyaç</span><b style="font-size:13px">${N(th.kap)} → ${N(th.ihtiyac)}/gün</b></div>
+          ${cubuk(th.ihtiyac ? Math.min(1, th.kap / th.ihtiyac) : 1, th.kap >= th.ihtiyac ? 'var(--ok)' : 'var(--warn)')}
+          <div class="liste" style="margin-top:6px"><div class="sat"><span>Ek kapasite</span><b>+${N(th.ek)}/gün</b></div><div class="sat"><span>Tahmini gelir</span><b class="ok">+${P(th.gelir)}/gün</b></div><div class="sat"><span>Yakıt, maaş, sigorta</span><b class="bad">-${P(th.gider)}/gün</b></div><div class="sat"><span>Tahmini net</span><b class="${th.kar > 0 ? 'ok' : 'bad'}">${P(th.kar)}/gün</b></div><div class="sat"><span>Kendini ödeme süresi</span><b>${th.geri ? Math.ceil(th.geri) + ' oyun günü' : 'Kâr etmez'}</b></div></div>
+          <div class="kucuk" style="margin-top:6px">💡 ${th.not}</div></div>` : ''}
         <h3>Adet</h3>
         <div class="cipler">${[1, 2, 5, 10, 20].map(n => `<button class="cip ${al.adet === n ? 'on' : ''}" data-a="alimAdet" data-x="${n}">${n}</button>`).join('')}</div>
-        <div class="anahtar"><div><b>Şoförleriyle birlikte al</b><div class="kucuk">Her araca hemen bir ${G.ROL[t.rol].ad.toLowerCase()} işe alınır (${P(G.ROL[t.rol].maasMin * 1.1)}+/gün).</div></div><button class="tog ${al.soforlu ? 'on' : ''}" data-a="alimSofor"></button></div>
-        <button class="btn tam ${kilit || !al.yer || S.para < t.fiyat ? 'kapali' : ''}" style="margin-top:10px" data-a="aracAl">${kilit ? 'Seviye ' + t.seviye + ' gerekir' : `${al.adet} × ${t.ad} al · ${P(top)}`}</button>
-        ${S.para < top && S.para >= t.fiyat ? `<p class="kucuk">Kasa ${Math.floor(S.para / t.fiyat)} adede yetiyor; o kadar alınır.</p>` : ''}`
+        <div class="anahtar"><div><b>Şoförleriyle birlikte al</b><div class="kucuk">Her araca hemen bir ${G.ROL[t.rol].ad.toLowerCase()} işe alınır.</div></div><button class="tog ${al.soforlu ? 'on' : ''}" data-a="alimSofor"></button></div>
+        <div class="kart liste" style="margin-top:8px"><div class="sat"><span>${al.adet} × ${t.ad}</span><b>${P(top)}</b></div>${al.soforlu ? `<div class="sat"><span>Şoför maaşları</span><b>${P(maas * al.adet)}/gün</b></div>` : ''}<div class="sat"><span>Sigorta${S.ayar.kasko ? ' + kasko' : ''}</span><b>${P(t.fiyat * (S.ayar.kasko ? 0.0007 : 0.0003) * al.adet)}/gün</b></div><div class="sat"><span>Alım sonrası kasa</span><b class="${S.para - top < 0 ? 'bad' : ''}">${P(S.para - Math.min(top, Math.floor(S.para / t.fiyat) * t.fiyat))}</b></div></div>
+        <button class="btn tam ${!al.yer || S.para < t.fiyat ? 'kapali' : ''}" style="margin-top:10px" data-a="aracAl">${al.adet} × ${t.ad} al · ${P(top)}</button>
+        ${S.para < top && S.para >= t.fiyat ? `<p class="kucuk">Kasa ${Math.floor(S.para / t.fiyat)} adede yetiyor; o kadar alınır.</p>` : ''}`}`
     };
   }
 
@@ -698,19 +746,18 @@
         <div class="sat"><b>İşletme kârı</b><b class="${gelir - gider >= 0 ? 'ok' : 'bad'}">${P(gelir - gider)}</b></div>
         ${g.gider.yatirim ? `<div class="sat"><span class="kucuk">Yatırımlar (araç, şube, hat)</span><span class="kucuk">-${P(g.gider.yatirim)}</span></div>` : ''}
       </div>
-      <h3>Son günler</h3>
-      <div class="kart">${grafikHTML()}</div>
+      <h3>Grafikler</h3>
+      ${finansGrafikleri()}
       ${dun ? `<div class="kart liste"><div class="sat"><span>Dün teslim</span><b>${N(dun.teslim)}</b></div><div class="sat"><span>Dün gecikme</span><b>${dun.teslim ? yuzde(dun.gec / dun.teslim) : '-'}</b></div><div class="sat"><span>Taşerona giden</span><b>${N(dun.partner)}</b></div><div class="sat"><span>Kapasite yetmediği için kaçan</span><b class="${dun.kacan ? 'warn' : ''}">${N(dun.kacan || 0)}</b></div></div>` : ''}
       <h3>Kredi</h3>
       <div class="kart">
-        <div class="liste"><div class="sat"><span>Bankanın vereceği en fazla</span><b>${P(lim)}</b></div></div>
-        ${S.kredi.map(k => `<div class="ksat" style="margin-top:8px"><div class="kb"><b>${P(k.kalan)} kaldı</b><div class="kucuk">Günlük taksit ${P(k.taksit)} · faiz günlük %${(k.faizGun * 100).toFixed(2)}</div></div><button class="btn ikincil" style="min-height:36px;padding:6px 10px" data-a="krediKapat" data-x="${k.id}">Kapat</button></div>`).join('')}
-        <div class="btnler" style="margin-top:10px">${[0.25, 0.5, 1].map(o => { const t = Math.round(lim * o / 1000) * 1000; return `<button class="btn ikincil ${t < 1000 ? 'kapali' : ''}" data-a="krediCek" data-x="${t}">${P(t)}</button>`; }).join('')}</div>
-        <p class="kucuk">30 gün vadeli, günlük %0,25 faiz. İstediğin zaman erken kapatabilirsin.</p>
+        <div class="ksat"><div class="kb"><b>Kredi notu ${G.krediNotu(S)}</b><div class="kucuk">Limit ${P(lim)} · 30 gün vadede günlük %${(G.krediFaiz(S, 30) * 100).toFixed(2)} faiz</div></div><button class="btn ${lim < 1000 ? 'kapali' : ''}" data-a="krediAc">Başvur</button></div>
+        ${S.kredi.map(k => { const oran = 1 - k.kalan / k.anapara; const gecen = S.gun - (k.basGun || S.gun); return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div class="ksat"><div class="kb"><b>${P(k.anapara)} · ${k.gun} gün</b><div class="kucuk">Kalan ${P(k.kalan)} · günlük taksit ${P(k.taksit)} + faiz · ${Math.max(0, k.gun - gecen)} gün kaldı</div></div></div>${cubuk(oran, 'var(--ok)')}<div class="kucuk" style="margin:4px 0 8px">%${Math.round(oran * 100)} ödendi · şimdiye kadar faiz ${P(k.odenenFaiz || 0)}</div><div class="btnler"><button class="btn ikincil" style="min-height:36px" data-a="krediKismi" data-x="${k.id}">%25 öde · ${P(k.kalan * 0.25)}</button><button class="btn ikincil" style="min-height:36px" data-a="krediKapat" data-x="${k.id}">Tamamını kapat</button></div></div>`; }).join('')}
       </div>
       <h3>İşletme ayarları</h3>
       <div class="kart">
         <div class="anahtar"><div><b>Kapasite yetmezse taşerona ver</b><div class="kucuk">Hat kuyruğu dolunca paketler kaybolmaz, taşeron taşır (sana %30 kalır).</div></div><button class="tog ${S.ayar.taseron ? 'on' : ''}" data-a="ayar" data-x="taseron"></button></div>
+        <div class="anahtar"><div><b>Kasko sigortası</b><div class="kucuk">Kaza, lastik ve yolda arıza masraflarının %80'ini öder. Cezaları karşılamaz. Prim: günlük ${P(S.arac.reduce((t, a) => t + G.ARAC[a.tip].fiyat * 0.0004, 0))}.</div></div><button class="tog ${S.ayar.kasko ? 'on' : ''}" data-a="ayar" data-x="kasko"></button></div>
         <div class="anahtar"><div><b>Filo yöneticisi: otomatik bakım</b><div class="kucuk">${S.seviye >= 3 ? 'Durumu %50\'nin altına düşen araçlara kendiliğinden bakım yapılır. Ek ücret yok.' : '🔒 Seviye 3\'te açılır.'}</div></div><button class="tog ${S.ayar.otoBakim ? 'on' : ''} ${S.seviye < 3 ? 'kapali' : ''}" data-a="ayar" data-x="otoBakim"></button></div>
         <div style="padding:10px 2px"><b>Fiyat politikası</b><div class="kucuk">${S.seviye >= 3 ? 'Ucuz: fiyat -%15, talep +%15. Premium: fiyat +%20, talep -%15.' : '🔒 Seviye 3\'te açılır.'}</div>
           <div class="cipler" style="margin-top:8px">${[['ucuz', 'Ucuz'], ['normal', 'Normal'], ['premium', 'Premium']].map(([k, a]) => `<button class="cip ${S.ayar.fiyat === k ? 'on' : ''} ${S.seviye < 3 ? 'kapali' : ''}" data-a="fiyat" data-x="${k}">${a}</button>`).join('')}</div></div>
@@ -729,6 +776,219 @@
     });
     return `<svg class="grafik" viewBox="0 0 ${w} ${h}">${bar}</svg><div class="kucuk"><span class="ok">■</span> Gelir <span class="bad">■</span> Gider (yatırımlar hariç)</div>`;
   }
+
+  // ================== Çizimler ve grafik yardımcıları ==================
+  function aracSVG(tip, renk, cls) {
+    renk = renk || '#ff7a1a';
+    const tek = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#111827" stroke="#4b5563" stroke-width="2"/><circle cx="${x}" cy="${y}" r="${r * 0.4}" fill="#9ca3af"/>`;
+    const cam = '#9ccfe8';
+    const c = {
+      moto: `<rect x="62" y="16" width="26" height="20" rx="3" fill="${renk}"/><text x="75" y="30" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">📦</text><path d="M28 44 L44 30 L66 30 L78 38 L92 44" stroke="#374151" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M44 30 L40 20 L48 18" stroke="#374151" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="52" cy="14" r="6" fill="#e5e7eb"/>${tek(28, 44, 9)}${tek(92, 44, 9)}`,
+      panelvan: `<path d="M10 42 V18 Q10 12 16 12 H78 L98 24 Q106 26 106 34 V42 Z" fill="${renk}"/><path d="M80 16 L94 25 H80 Z" fill="${cam}"/><rect x="18" y="20" width="46" height="3" rx="1.5" fill="#ffffff55"/>${tek(30, 44, 8)}${tek(88, 44, 8)}`,
+      epanel: `<path d="M10 42 V18 Q10 12 16 12 H78 L98 24 Q106 26 106 34 V42 Z" fill="${renk}"/><path d="M80 16 L94 25 H80 Z" fill="${cam}"/><path d="M44 16 L36 30 H44 L40 40 L52 24 H44 L48 16 Z" fill="#fef08a"/>${tek(30, 44, 8)}${tek(88, 44, 8)}`,
+      kamyonet: `<path d="M8 40 V26 H64 V40 Z" fill="${renk}" opacity=".85"/><path d="M64 40 V16 Q64 12 68 12 H86 L102 26 Q108 28 108 34 V40 Z" fill="${renk}"/><path d="M86 16 L98 26 H86 Z" fill="${cam}"/><rect x="14" y="20" width="18" height="8" fill="#d6a46a"/><rect x="34" y="18" width="20" height="10" fill="#c48d55"/>${tek(28, 44, 8)}${tek(90, 44, 8)}`,
+      kamyon: `<rect x="6" y="8" width="72" height="32" rx="2" fill="${renk}"/><rect x="12" y="14" width="60" height="4" fill="#ffffff44"/><path d="M80 40 V18 Q80 14 84 14 H98 L110 26 V40 Z" fill="#e5e7eb"/><path d="M98 18 L106 26 H98 Z" fill="${cam}"/>${tek(22, 44, 8)}${tek(44, 44, 8)}${tek(96, 44, 8)}`,
+      tir: `<rect x="2" y="10" width="84" height="28" rx="2" fill="${renk}"/><rect x="8" y="15" width="72" height="3" fill="#ffffff44"/><path d="M90 40 V16 Q90 12 94 12 H106 L116 22 V40 Z" fill="#e5e7eb"/><path d="M104 15 L112 22 H104 Z" fill="${cam}"/><rect x="84" y="34" width="8" height="4" fill="#374151"/>${tek(14, 44, 7)}${tek(30, 44, 7)}${tek(74, 44, 7)}${tek(100, 44, 7)}`,
+      ucak: `<path d="M8 30 Q8 24 16 24 H92 Q112 24 116 30 Q112 36 92 36 H16 Q8 36 8 30 Z" fill="#e5e7eb"/><path d="M50 30 L70 6 H80 L68 30 Z" fill="${renk}"/><path d="M50 30 L70 52 H80 L68 30 Z" fill="${renk}" opacity=".8"/><path d="M12 26 L6 10 H14 L24 25 Z" fill="${renk}"/><circle cx="104" cy="29" r="3" fill="${cam}"/><rect x="30" y="27" width="40" height="3" rx="1.5" fill="#94a3b8"/>`
+    }[tip] || '';
+    return `<svg class="${cls || ''}" viewBox="0 0 120 56" aria-hidden="true">${c}</svg>`;
+  }
+  const kpRenk = k => (G.KAPLAMA[k] || G.KAPLAMA.standart).renk;
+  const saatYaz = sa => { const top = S.saat + sa; const g = Math.floor(top / 24); const h = Math.floor(top % 24), dk = Math.round((top % 1) * 60 / 10) * 10 % 60; return `${g ? (g === 1 ? 'yarın ' : g + ' gün sonra ') : ''}${String(h).padStart(2, '0')}:${String(dk).padStart(2, '0')}`; };
+  const kisaPara = x => { const n = Math.abs(x), i = x < 0 ? '-' : ''; if (n >= 1e9) return i + (n / 1e9).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' Mr'; if (n >= 1e6) return i + (n / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' Mn'; if (n >= 1e3) return i + Math.round(n / 1e3) + ' bin'; return i + Math.round(n); };
+  // Çizgi grafiği: seriler [{ad, renk, d:[...]}], etiketler: x ekseni
+  function cizgiGrafik(seriler, etiket, opt) {
+    opt = opt || {}; const W = 340, H = opt.h || 170, sl = 40, sr = 8, ust = 12, alt = 22;
+    const tum = seriler.flatMap(x => x.d); if (!tum.length) return '';
+    let mn = Math.min(0, ...tum), mx = Math.max(...tum); if (mx === mn) mx = mn + 1;
+    const pay = (mx - mn) * 0.08; mx += pay; if (mn < 0) mn -= pay;
+    const n = etiket.length; const X = i => sl + (n === 1 ? (W - sl - sr) / 2 : i * (W - sl - sr) / (n - 1)); const Y = v => ust + (mx - v) / (mx - mn) * (H - ust - alt);
+    let g = '';
+    for (let k = 0; k <= 3; k++) { const v = mn + (mx - mn) * k / 3; g += `<line x1="${sl}" x2="${W - sr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#273857" stroke-width="1"/><text x="${sl - 4}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" fill="#8b99b7" text-anchor="end">${kisaPara(v)}</text>`; }
+    if (mn < 0) g += `<line x1="${sl}" x2="${W - sr}" y1="${Y(0)}" y2="${Y(0)}" stroke="#8b99b7" stroke-dasharray="3 3"/>`;
+    const adim = Math.max(1, Math.ceil(n / 7));
+    etiket.forEach((e, i) => { if (i % adim === 0 || i === n - 1) g += `<text x="${X(i).toFixed(1)}" y="${H - 6}" font-size="9" fill="#8b99b7" text-anchor="middle">${e}</text>`; });
+    for (const sr2 of seriler) {
+      const pts = sr2.d.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+      if (sr2.alan) g += `<path d="M${X(0)},${Y(Math.max(mn, 0))} L${pts.join(' L')} L${X(sr2.d.length - 1)},${Y(Math.max(mn, 0))} Z" fill="${sr2.renk}22"/>`;
+      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${sr2.renk}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const sonI = sr2.d.length - 1; g += `<circle cx="${X(sonI)}" cy="${Y(sr2.d[sonI])}" r="3.5" fill="${sr2.renk}"/>`;
+    }
+    return `<svg class="grafik" viewBox="0 0 ${W} ${H}" style="height:auto">${g}</svg>` + (seriler.length > 1 ? `<div class="kucuk">${seriler.map(x => `<span style="color:${x.renk}">●</span> ${x.ad}`).join(' &nbsp; ')}</div>` : '');
+  }
+  function halka(parcalar, merkez) { // [{ad, v, renk}]
+    const top = parcalar.reduce((t, p) => t + p.v, 0) || 1; let a = -Math.PI / 2; let g = '';
+    for (const p of parcalar) { if (p.v <= 0) continue; const b = a + p.v / top * Math.PI * 2; const buyuk = b - a > Math.PI ? 1 : 0; const r = 52, ri = 32; const n = (ang, rr) => `${(60 + Math.cos(ang) * rr).toFixed(2)} ${(60 + Math.sin(ang) * rr).toFixed(2)}`; g += p.v / top > 0.999 ? `<circle cx="60" cy="60" r="${(r + ri) / 2}" fill="none" stroke="${p.renk}" stroke-width="${r - ri}"/>` : `<path d="M${n(a, r)} A${r} ${r} 0 ${buyuk} 1 ${n(b, r)} L${n(b, ri)} A${ri} ${ri} 0 ${buyuk} 0 ${n(a, ri)} Z" fill="${p.renk}"/>`; a = b; }
+    return `<div class="ksat" style="align-items:center"><svg viewBox="0 0 120 120" style="width:120px;flex:none">${g}<text x="60" y="58" font-size="10" fill="#8b99b7" text-anchor="middle">${merkez[0]}</text><text x="60" y="72" font-size="12" fill="#e9eef8" text-anchor="middle" font-weight="700">${merkez[1]}</text></svg>
+      <div class="kb">${parcalar.filter(p => p.v > 0).sort((x, y) => y.v - x.v).map(p => `<div class="ksat" style="gap:6px;margin:3px 0"><span style="width:10px;height:10px;border-radius:3px;background:${p.renk};flex:none"></span><span class="kucuk" style="flex:1">${p.ad}</span><b style="font-size:12.5px">%${Math.round(p.v / top * 100)}</b></div>`).join('')}</div></div>`;
+  }
+  const cubuk = (oran, renk) => `<div class="bar" style="height:8px"><i style="width:${Math.max(0, Math.min(100, oran * 100)).toFixed(1)}%;background:${renk || 'var(--acc)'}"></i></div>`;
+
+  // ================== Operasyon (canlı takip) ==================
+  function operasyonHTML() {
+    const hatAraclari = S.arac.filter(a => a.yer.t === 'h');
+    const durumlar = hatAraclari.map(a => ({ a, sd: G.seferDurum(S, a) })).filter(x => x.sd);
+    const yolda = durumlar.filter(x => x.sd.asama === 'yolda' && !x.sd.mola).length;
+    const yukleme = durumlar.filter(x => x.sd.asama === 'yukleme' && !x.sd.mola).length;
+    const sorunlu = S.arac.filter(a => a.ariza > 0 || a.mola > 0).length;
+    const bosta = S.arac.filter(a => !a.sofor || a.yer.t === 'g').length;
+    const g = S.gunluk;
+    // Dikkat isteyenler
+    const dikkat = [];
+    for (const h of S.hat) { const bi = G.hatBilgi(S, h); const q = G.hatBekleyen(h); const yon = q.ab >= q.ba ? [h.a, h.b, q.ab] : [h.b, h.a, q.ba]; if (!bi.arac) { const var_ = G.hattakiAraclar(S, h.id).length; dikkat.push({ ikon: '🛣️', metin: var_ ? `<strong>${esc(ilAd(h.a))} ⇄ ${esc(ilAd(h.b))}</strong> hattının araçları molada ya da tamirde` : `<strong>${esc(ilAd(h.a))} ⇄ ${esc(ilAd(h.b))}</strong> hattında araç yok`, a: 'hatAc', x: h.id, sev: var_ ? 1 : 3 }); } else if (yon[2] > Math.max(80, bi.gunlukKap * 0.5)) dikkat.push({ ikon: '📦', metin: `<strong>${esc(ilAd(yon[0]))} → ${esc(ilAd(yon[1]))}</strong>: ${N(yon[2])} paket sırada (günlük kapasite ${N(bi.gunlukKap)})`, a: 'hatAc', x: h.id, sev: yon[2] > bi.gunlukKap ? 3 : 2 }); }
+    const yetismeyen = Object.keys(S.sube).map(il => ({ il, k: G.kabulOrani(S, il) })).filter(x => x.k < 0.95).sort((a, b) => a.k - b.k);
+    yetismeyen.slice(0, 3).forEach(({ il, k }) => dikkat.push({ ikon: '🏬', metin: `<strong>${esc(ilAd(il))}</strong>: dağıtım yetişmiyor, siparişlerin ${yuzde(1 - k)}'i kaçıyor`, a: 'ilAc', x: il, sev: k < 0.6 ? 3 : 2 }));
+    if (yetismeyen.length > 3) dikkat.push({ ikon: '🏬', metin: `<strong>${yetismeyen.length - 3} şubede daha</strong> kapasite yetmiyor`, a: 'git', x: 'ag:sube', sev: 2 });
+    const ariz = S.arac.filter(a => a.ariza > 0); if (ariz.length) dikkat.push({ ikon: '🔧', metin: `<strong>${ariz.length} araç</strong> tamirde`, a: 'git', x: 'filo', sev: 1 });
+    const sofsuz = S.arac.filter(a => !a.sofor); if (sofsuz.length) dikkat.push({ ikon: '🧑', metin: `<strong>${sofsuz.length} araç</strong> şoförsüz bekliyor`, a: 'topluIseAl', x: '', sev: 2 });
+    const garaj = G.garajdakiler(S); if (garaj.length) dikkat.push({ ikon: '🅿️', metin: `<strong>${garaj.length} araç</strong> garajda boşta`, a: 'garajGit', x: '', sev: 1 });
+    dikkat.sort((x, y) => y.sev - x.sev);
+    // Şehir içi yük
+    const subeYuk = Object.keys(S.sube).map(il => { const kap = G.subeKapasite(S, il); const is = Math.max(S.sube[il].gunGelen, (S.sube[il].dunGelen || 0) * (S.saat / 24)); return { il, kap, bek: G.subeBekleyen(S, il), oran: kap ? G.subeBekleyen(S, il) / kap : 9 }; }).sort((a, b) => b.oran - a.oran);
+    return `<div class="seg" style="top:-8px"><button data-a="haritaMod" data-x="harita">🗺️ Harita</button><button class="on" data-a="haritaMod" data-x="op">📡 Operasyon</button></div>
+      <div class="izgara" style="grid-template-columns:repeat(4,1fr);gap:6px">
+        <div class="ist" style="text-align:center"><span class="kucuk">Yolda</span><b>${yolda}</b></div>
+        <div class="ist" style="text-align:center"><span class="kucuk">Yükleme</span><b>${yukleme}</b></div>
+        <div class="ist" style="text-align:center"><span class="kucuk">Arıza/mola</span><b class="${sorunlu ? 'warn' : ''}">${sorunlu}</b></div>
+        <div class="ist" style="text-align:center"><span class="kucuk">Boşta</span><b class="${bosta ? 'warn' : ''}">${bosta}</b></div>
+      </div>
+      <div class="izgara" style="margin-top:6px">
+        <div class="ist"><span class="kucuk">Şubelerde bekleyen</span><b>${N(G.bekleyenToplam(S))}</b></div>
+        <div class="ist"><span class="kucuk">Bugün yol olayı</span><b class="${g.olay ? 'warn' : ''}">${g.olay} · ${P(g.olayTutar)}</b></div>
+      </div>
+      <h3>Bekleyen işler</h3>
+      ${dikkat.length ? dikkat.slice(0, 8).map(d => `<div class="kart tik" style="padding:10px" data-a="${d.a}" data-x="${d.x}"><div class="ksat"><span style="font-size:20px">${d.ikon}</span><div class="kb" style="font-size:13.5px">${d.metin}</div><span class="${d.sev === 3 ? 'bad' : d.sev === 2 ? 'warn' : 'kucuk'}">${d.sev === 3 ? '●' : d.sev === 2 ? '●' : '›'}</span></div></div>`).join('') : '<div class="kart"><span class="ok">✓ Her şey yolunda.</span> <span class="kucuk">Bekleyen kritik iş yok.</span></div>'}
+      <h3>Rota panosu</h3>
+      ${S.hat.length ? S.hat.slice(0, UI.opLimit || 6).map(h => rotaKart(h, durumlar.filter(x => x.sd.h.id === h.id))).join('') + (S.hat.length > (UI.opLimit || 6) ? `<button class="btn ikincil tam" data-a="opDaha">Tüm hatları göster (${S.hat.length})</button>` : '') : `<div class="kart kucuk">${S.seviye >= 2 ? 'Henüz hat yok. Ağ › Hatlar bölümünden iki şubeni bağla.' : 'Hatlar seviye 2\'de açılır.'}</div>`}
+      <h3>Şehir içi dağıtım</h3>
+      <div class="kart">${subeYuk.slice(0, 8).map(x => `<div style="margin:6px 0" data-a="ilAc" data-x="${x.il}"><div class="ksat"><b style="flex:1;font-size:13.5px">${esc(ilAd(x.il))}</b><span class="kucuk">${N(x.bek)} bekleyen · ${N(x.kap)}/gün</span></div>${cubuk(Math.min(1, x.oran), x.oran > 0.9 ? 'var(--bad)' : x.oran > 0.6 ? 'var(--warn)' : 'var(--ok)')}</div>`).join('')}<div class="kucuk" style="margin-top:6px">Çubuk: bekleyen paketin günlük dağıtım kapasitesine oranı.</div></div>
+      <h3>Yol olayları</h3>
+      ${olayAkisi(S.yolLog.slice(0, 15))}`;
+  }
+  function olayAkisi(liste) {
+    if (!liste.length) return '<div class="kart kucuk">Henüz bir yol olayı yaşanmadı. Lastik patlaması, ceza ve kazalar burada görünür.</div>';
+    return `<div class="kart" style="padding:6px 12px">${liste.map(o => `<div class="ksat" style="padding:8px 0;border-bottom:1px solid var(--line)"><span style="font-size:20px">${o.ikon}</span><div class="kb"><b style="font-size:13.5px">${esc(o.ad)}</b><div class="kucuk">${esc(o.plaka)}${o.sofor ? ' · ' + esc(o.sofor) : ''} · ${o.g}. gün ${String(o.sa).padStart(2, '0')}:00</div><div class="kucuk">${esc(o.metin)}${o.kasko ? ` <span class="ok">Kasko ${P(o.kasko)} karşıladı.</span>` : ''}</div></div><b class="${o.tutar > 0 ? 'bad' : o.tutar < 0 ? 'ok' : 'kucuk'}" style="font-size:13px">${o.tutar > 0 ? '-' + P(o.tutar) : o.tutar < 0 ? '+' + P(-o.tutar) : o.tur === 'gecikme' ? 'gecikme' : ''}</b></div>`).join('')}</div>`;
+  }
+  function rotaKart(h, durumlar) {
+    const W = 340, y1 = 30, y2 = 58, xa = 34, xb = W - 34;
+    let araclar = '';
+    const ikon = (x, y, a, ters) => `<g transform="translate(${(x - 20).toFixed(1)} ${y - 18})${ters ? ` scale(-1 1) translate(-40 0)` : ''}"><svg width="40" height="19" viewBox="0 0 120 56">${aracSVG(a.tip, kpRenk(a.kaplama)).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></g>`;
+    let yukA = 0, yukB = 0;
+    for (const { a, sd } of durumlar) {
+      if (sd.asama === 'yolda') { const ileri = sd.nereden === h.a; const x = ileri ? xa + (xb - xa) * sd.ilerleme : xb - (xb - xa) * sd.ilerleme; araclar += ikon(x, ileri ? y1 : y2 + 13, a, !ileri) + (sd.mola ? `<text x="${x}" y="${(ileri ? y1 : y2 + 13) - 15}" font-size="10" text-anchor="middle">⚠️</text>` : ''); }
+      else if (sd.asama === 'yukleme') { const A = sd.yer === h.a; const k = A ? yukA++ : yukB++; araclar += ikon(A ? xa : xb, 92 + k * 0, a, !A) + (k ? '' : ''); }
+    }
+    const bi = G.hatBilgi(S, h); const q = G.hatBekleyen(h);
+    const liste = durumlar.slice().sort((x, y) => (x.sd.kalanSa || 99) - (y.sd.kalanSa || 99)).slice(0, 4);
+    return `<div class="kart tik" data-a="hatAc" data-x="${h.id}">
+      <div class="ksat"><b style="flex:1">${esc(ilAd(h.a))} ⇄ ${esc(ilAd(h.b))}</b><span class="kucuk">${N(h.km)} km · doluluk ${yuzde(h.util || 0)}</span></div>
+      <svg viewBox="0 0 ${W} 108" style="width:100%;height:auto;display:block;margin-top:4px">
+        <line x1="${xa}" x2="${xb}" y1="${y1 + 2}" y2="${y1 + 2}" stroke="#3a4d73" stroke-width="3" stroke-dasharray="8 6"/>
+        <line x1="${xa}" x2="${xb}" y1="${y2 + 15}" y2="${y2 + 15}" stroke="#3a4d73" stroke-width="3" stroke-dasharray="8 6"/>
+        <text x="${W / 2}" y="${y1 - 16}" font-size="9" fill="#8b99b7" text-anchor="middle">→ ${esc(ilAd(h.b))} · sırada ${N(q.ab)}</text>
+        <text x="${W / 2}" y="${y2 + 31}" font-size="9" fill="#8b99b7" text-anchor="middle">← ${esc(ilAd(h.a))} · sırada ${N(q.ba)}</text>
+        <circle cx="${xa}" cy="${(y1 + y2 + 15) / 2 + 1}" r="16" fill="#7a3a0d" stroke="#ff7a1a" stroke-width="2"/><text x="${xa}" y="${(y1 + y2 + 15) / 2 + 5}" font-size="11" fill="#fff" text-anchor="middle" font-weight="700">${String(G.IL[h.a].plate).padStart(2, '0')}</text>
+        <circle cx="${xb}" cy="${(y1 + y2 + 15) / 2 + 1}" r="16" fill="#7a3a0d" stroke="#ff7a1a" stroke-width="2"/><text x="${xb}" y="${(y1 + y2 + 15) / 2 + 5}" font-size="11" fill="#fff" text-anchor="middle" font-weight="700">${String(G.IL[h.b].plate).padStart(2, '0')}</text>
+        ${araclar}
+        ${yukA ? `<text x="${xa}" y="104" font-size="9" fill="#ffa45c" text-anchor="middle">${yukA} yükleniyor</text>` : ''}${yukB ? `<text x="${xb}" y="104" font-size="9" fill="#ffa45c" text-anchor="middle">${yukB} yükleniyor</text>` : ''}
+      </svg>
+      ${liste.length ? `<div class="liste">${liste.map(({ a, sd }) => `<div class="sat" style="font-size:12.5px;align-items:center"><span>${esc(a.plaka)} <span class="kucuk">${G.ARAC[a.tip].ad}</span></span><span class="kucuk" style="text-align:right">${sd.mola ? `<span class="warn">⚠ ${esc(sd.molaNeden || 'Mola')} · ${sd.mola} sa</span>` : sd.asama === 'arizali' ? `<span class="bad">${sd.metin}</span>` : sd.asama === 'bekliyor' ? `<span class="warn">${sd.metin}</span>` : `${esc(sd.metin)} · ${N(sd.yuk)} paket · ${sd.asama === 'yolda' ? 'varış ' : 'çıkış '}${saatYaz(sd.asama === 'yolda' ? sd.kalanSa : sd.kalanSa - h.km / (G.ARAC[a.tip].hiz || 70))}`}</span></div>`).join('')}</div>` : `<div class="kucuk warn">Bu hatta çalışan araç yok.</div>`}
+      <div class="kucuk" style="margin-top:4px">Kapasite ${N(bi.gunlukKap)} paket/gün · ${bi.arac} araç · tek yön ${bi.sure} sa</div>
+    </div>`;
+  }
+
+  // ================== Kredi ==================
+  function krediSheet() {
+    const lim = G.krediLimit(S); const not = G.krediNotu(S);
+    UI.kr = UI.kr || { vade: 30 }; if (UI.kr.tutar == null || UI.kr.tutar > lim) UI.kr.tutar = Math.round(lim * 0.5 / 1000) * 1000;
+    const notAd = not >= 850 ? ['Çok iyi', 'var(--ok)'] : not >= 700 ? ['İyi', '#86efac'] : not >= 550 ? ['Orta', 'var(--warn)'] : ['Zayıf', 'var(--bad)'];
+    const ang = Math.PI * (1 - (not - 300) / 700);
+    const gosterge = `<svg viewBox="0 0 160 92" style="width:170px"><path d="M14 80 A66 66 0 0 1 146 80" fill="none" stroke="#273857" stroke-width="12" stroke-linecap="round"/><path d="M14 80 A66 66 0 0 1 ${(80 + Math.cos(ang) * 66).toFixed(1)} ${(80 - Math.sin(ang) * 66).toFixed(1)}" fill="none" stroke="${notAd[1]}" stroke-width="12" stroke-linecap="round"/><text x="80" y="70" font-size="24" font-weight="800" fill="#e9eef8" text-anchor="middle">${not}</text><text x="80" y="86" font-size="10" fill="#8b99b7" text-anchor="middle">${notAd[0]}</text></svg>`;
+    return {
+      baslik: '🏦 Kredi başvurusu',
+      html: `<div class="kart" style="text-align:center;background:linear-gradient(135deg,#1e2c4a,#14233f)">
+          <div class="kucuk">Kredi notun</div>${gosterge}
+          <div class="kucuk">İtibar, zamanında kapattığın krediler ve şirket yaşı notunu yükseltir; açık kredi sayısı ve eksi kasa düşürür. Not yükseldikçe faiz düşer.</div></div>
+        <div class="izgara"><div class="ist"><span class="kucuk">Bankanın limiti</span><b>${P(lim)}</b></div><div class="ist"><span class="kucuk">Mevcut borç</span><b class="${S.kredi.length ? 'bad' : ''}">${P(S.kredi.reduce((t, k) => t + k.kalan, 0))}</b></div></div>
+        ${lim < 1000 ? '<div class="kart warn" style="margin-top:10px">Şu an banka yeni kredi vermiyor. Varlıkların (araç ve şubeler) arttıkça limit açılır.</div>' : `
+        <h3>Tutar</h3>
+        <div class="kart"><div style="font-size:26px;font-weight:800;text-align:center" id="krTutar">${P(UI.kr.tutar)}</div>
+          <input type="range" data-i="krediTutar" min="0" max="${lim}" step="${Math.max(1000, Math.round(lim / 200 / 1000) * 1000)}" value="${UI.kr.tutar}" style="padding:0;margin:10px 0;accent-color:#ff7a1a">
+          <div class="cipler">${[0.1, 0.25, 0.5, 1].map(o => `<button class="cip" data-a="krOran" data-x="${o}">%${o * 100}</button>`).join('')}</div></div>
+        <h3>Vade</h3>
+        <div class="izgara" style="grid-template-columns:repeat(4,1fr);gap:6px">${G.KREDI_VADE.map(v => `<button class="kart tik" style="margin:0;padding:8px;text-align:center;${UI.kr.vade === v.gun ? 'border-color:var(--acc)' : ''}" data-a="krVade" data-x="${v.gun}"><b>${v.gun} gün</b><div class="kucuk">%${(G.krediFaiz(S, v.gun) * 100).toFixed(2)}/gün</div></button>`).join('')}</div>
+        <div id="krOzet">${krediOzet()}</div>
+        <button class="btn tam" style="margin-top:12px" data-a="krediOnay">Krediyi çek</button>`}`
+    };
+  }
+  function krediOzet() {
+    const faiz = G.krediFaiz(S, UI.kr.vade); const p = G.krediPlan(UI.kr.tutar || 0, UI.kr.vade, faiz);
+    const dun = S.gecmis[S.gecmis.length - 1]; const net = dun ? dun.net : 0;
+    const yuk = net > 0 && p.satir[0] ? p.satir[0].odeme / net : null;
+    const W = 340, H = 120; const n = p.satir.length || 1; const mx = Math.max(1, ...p.satir.map(r => r.odeme)); const bw = (W - 20) / n;
+    const bar = p.satir.map((r, i) => { const h1 = (r.odeme - r.faiz) / mx * (H - 26), h2 = r.faiz / mx * (H - 26); return `<rect x="${10 + i * bw}" y="${H - 14 - h1}" width="${Math.max(1, bw - 1)}" height="${h1}" fill="#ff7a1a"/><rect x="${10 + i * bw}" y="${H - 14 - h1 - h2}" width="${Math.max(1, bw - 1)}" height="${h2}" fill="#ef4444"/>`; }).join('');
+    const kalanCiz = p.satir.map((r, i) => `${(10 + i * bw + bw / 2).toFixed(1)},${(H - 14 - r.kalan / (UI.kr.tutar || 1) * (H - 26)).toFixed(1)}`).join(' ');
+    return `<div class="kart" style="margin-top:10px"><div class="liste">
+        <div class="sat"><span>Günlük taksit (ilk gün)</span><b>${P(p.satir[0] ? p.satir[0].odeme : 0)}</b></div>
+        <div class="sat"><span>Toplam faiz</span><b class="bad">${P(p.topFaiz)}</b></div>
+        <div class="sat"><span>Toplam geri ödeme</span><b>${P(p.toplam)}</b></div>
+        ${yuk != null ? `<div class="sat"><span>Dünkü kârına göre taksit yükü</span><b class="${yuk > 0.5 ? 'bad' : yuk > 0.25 ? 'warn' : 'ok'}">%${Math.round(yuk * 100)}</b></div>` : ''}
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:8px">${bar}<polyline points="${kalanCiz}" fill="none" stroke="#38bdf8" stroke-width="2"/><text x="10" y="${H - 2}" font-size="9" fill="#8b99b7">1. gün</text><text x="${W - 10}" y="${H - 2}" font-size="9" fill="#8b99b7" text-anchor="end">${UI.kr.vade}. gün</text></svg>
+      <div class="kucuk"><span class="accc">■</span> Anapara <span class="bad">■</span> Faiz <span class="gemc">—</span> Kalan borç. Taksitler her gün sonunda kasadan otomatik çekilir; erken kapatırsan kalan faizi ödemezsin.</div></div>`;
+  }
+
+  // ================== Finans grafikleri ==================
+  function finansGrafikleri() {
+    const g = S.gecmis.slice(-30);
+    if (!g.length) return '<div class="kart kucuk">İlk gün bitince burada kâr trendi, gelir kaynakları ve gider dağılımı grafikleri görünecek.</div>';
+    const et = g.map(x => x.gun);
+    const dun = g[g.length - 1].detay;
+    const gelirP = [{ ad: 'Teslimat', v: dun.gelir.teslim, renk: '#22c55e' }, { ad: 'Taşeron payı', v: dun.gelir.partner, renk: '#f59e0b' }, { ad: 'Kurumsal', v: dun.gelir.anlasma, renk: '#38bdf8' }, { ad: 'Diğer', v: dun.gelir.diger, renk: '#a855f7' }];
+    const giderAd = { maas: ['Maaşlar', '#ef4444'], yakit: ['Yakıt', '#f97316'], kira: ['Kiralar', '#eab308'], bakim: ['Bakım ve onarım', '#84cc16'], sigorta: ['Sigorta', '#06b6d4'], faiz: ['Faiz', '#8b5cf6'], ceza: ['Cezalar', '#ec4899'], tazminat: ['Tazminat', '#f43f5e'], diger: ['Diğer', '#94a3b8'] };
+    const giderP = Object.entries(dun.gider).filter(([k]) => k !== 'yatirim' && giderAd[k]).map(([k, v]) => ({ ad: giderAd[k][0], v, renk: giderAd[k][1] }));
+    const topGelir = gelirP.reduce((t, p) => t + p.v, 0), topGider = giderP.reduce((t, p) => t + p.v, 0);
+    const ort7 = g.slice(-7).reduce((t, x) => t + x.net, 0) / Math.min(7, g.length);
+    const onceki7 = g.slice(-14, -7); const ortOnce = onceki7.length ? onceki7.reduce((t, x) => t + x.net, 0) / onceki7.length : null;
+    const degisim = ortOnce ? (ort7 - ortOnce) / Math.abs(ortOnce || 1) : null;
+    const subeler = Object.keys(S.sube).map(il => { const b = S.sube[il]; return { il, t: b.dunT, gec: b.dunT ? b.dunG / b.dunT : 0, kul: G.kabulOrani(S, il) }; }).sort((a, b) => b.t - a.t);
+    return `<div class="kart"><div class="ksat"><div class="kb"><b>Günlük işletme kârı</b><div class="kucuk">Son ${g.length} gün · 7 günlük ortalama ${P(ort7)}${degisim != null ? ` · <span class="${degisim >= 0 ? 'ok' : 'bad'}">${degisim >= 0 ? '▲' : '▼'} %${Math.abs(Math.round(degisim * 100))}</span>` : ''}</div></div></div>
+        ${cizgiGrafik([{ ad: 'Net kâr', renk: '#22c55e', d: g.map(x => x.net), alan: true }], et)}</div>
+      <div class="kart"><b>Gelir ve gider</b>${cizgiGrafik([{ ad: 'Gelir', renk: '#38bdf8', d: g.map(x => x.gelir) }, { ad: 'Gider (yatırım hariç)', renk: '#ef4444', d: g.map(x => x.gider) }], et, { h: 150 })}</div>
+      <div class="kart"><b>Dün gelir nereden geldi?</b><div style="margin-top:8px">${halka(gelirP, ['Gelir', kisaPara(topGelir)])}</div></div>
+      <div class="kart"><b>Dün para nereye gitti?</b><div style="margin-top:8px">${halka(giderP, ['Gider', kisaPara(topGider)])}</div></div>
+      <div class="kart"><b>Teslimat ve itibar</b>${cizgiGrafik([{ ad: 'Teslim', renk: '#ff7a1a', d: g.map(x => x.teslim) }], et, { h: 120 })}
+        <div class="ksat" style="margin-top:6px"><span class="kucuk" style="flex:1">İtibar</span><b>${Math.round(S.itibar)}/100</b></div>${cubuk(S.itibar / 100, S.itibar >= 70 ? 'var(--ok)' : S.itibar >= 40 ? 'var(--warn)' : 'var(--bad)')}</div>
+      <div class="kart"><b>Şube performansı (dün)</b>
+        <div class="ksat kucuk" style="margin:8px 0 2px"><span style="flex:1">Şube</span><span style="width:62px;text-align:right">Teslim</span><span style="width:52px;text-align:right">Gecikme</span></div>
+        ${subeler.slice(0, 12).map(x => `<div style="padding:5px 0;border-bottom:1px solid var(--line)" data-a="ilAc" data-x="${x.il}"><div class="ksat" style="font-size:13px"><span style="flex:1">${esc(ilAd(x.il))}</span><span style="width:62px;text-align:right">${N(x.t)}</span><span style="width:52px;text-align:right" class="${x.gec > 0.1 ? 'bad' : ''}">${yuzde(x.gec)}</span></div>${cubuk(x.kul, x.kul >= 0.95 ? 'var(--ok)' : x.kul >= 0.7 ? 'var(--warn)' : 'var(--bad)')}</div>`).join('')}
+        <div class="kucuk" style="margin-top:6px">Çubuk: gelen siparişlerin ne kadarını kabul edebildiğin. Yeşil = hepsini karşılıyor; kırmızı = sipariş kaçıyor, araç ekle.</div></div>`;
+  }
+
+  // ================== Araç alım yardımcıları ==================
+  function aracTahmin(tip, yer) {
+    const t = G.ARAC[tip]; const p = G.ROL[t.rol]; const maas = (p.maasMin + p.maasMax) / 2; const sig = t.fiyat * (S.ayar.kasko ? 0.0007 : 0.0003);
+    if (!yer) return null;
+    if (yer.t === 's') {
+      if (!t.yerel) return null;
+      const il = yer.il; const b = S.sube[il]; const kap = G.subeKapasite(S, il); const ihtiyac = Math.max(b.dunGelen || 0, b.gunGelen, G.gunlukTalep(S, il) * 0.55) + G.subeBekleyen(S, il) * 0.3;
+      const bos = Math.max(0, ihtiyac - kap); const ek = t.kap * 0.92; const kullan = Math.min(ek, bos + ek * 0.15);
+      const gelir = kullan * 165 * G.fiyatCarpan(S); const yakit = t.yakitGun * Math.max(0.3, kullan / ek);
+      const kar = gelir - yakit - maas - sig;
+      return { kap, ihtiyac, ek, kar, gelir, gider: yakit + maas + sig, geri: kar > 0 ? t.fiyat / kar : null, not: bos < ek * 0.2 ? 'Şubede kapasite zaten yeterli; bu araç çoğu zaman boş kalır.' : bos > ek * 1.5 ? 'Şubede kapasite ciddi eksik; birden fazla araç gerekebilir.' : 'Şubenin eksik kapasitesini büyük ölçüde kapatır.' };
+    }
+    const h = S.hat.find(x => x.id === yer.id); if (!h || !t.hat) return null;
+    const bi = G.hatBilgi(S, h); const q = G.hatBekleyen(h);
+    const sefer = 24 / (2 * (h.km / t.hiz + 2)); const ek = t.hatKap * sefer * 2 * 0.9;
+    // ek araç ancak mevcut kapasitenin yetmediği kadar iş taşır
+    const talep = bi.arac ? Math.max(0, (q.ab + q.ba) * 0.8 + bi.gunlukKap * (h.util || 0) - bi.gunlukKap * 0.85) : (G.gunlukTalep(S, h.a) + G.gunlukTalep(S, h.b)) * 0.6 * 0.12;
+    const kullan = Math.max(ek * 0.03, Math.min(ek, talep));
+    const fiyat = 220 + 0.1 * h.km; const gelir = kullan * fiyat * 0.7 * G.fiyatCarpan(S);
+    const yakit = t.yakitKm * t.hiz * 24 * Math.max(0.15, kullan / ek) * 0.6;
+    const kar = gelir - yakit - maas - sig;
+    return { kap: bi.gunlukKap, ihtiyac: bi.gunlukKap + Math.max(0, q.ab + q.ba - bi.gunlukKap * 0.5), ek, kar, gelir, gider: yakit + maas + sig, geri: kar > 0 ? t.fiyat / kar : null, not: q.ab + q.ba < 50 && bi.arac ? 'Hatta sırada bekleyen paket az; mevcut araçlar yetiyor olabilir.' : 'Hatta bekleyen paketleri taşıyarak taşerona giden payı geri kazanırsın.' };
+  }
+  function ozellikCubuk(ad, oran, deger) { return `<div style="margin:6px 0"><div class="ksat kucuk"><span style="flex:1">${ad}</span><b style="color:var(--ink)">${deger}</b></div>${cubuk(oran)}</div>`; }
 
   // ================== Market ==================
   function fiyatYaz(k) { return G.Satin.fiyat(k) || (G.NATIVE ? '…' : '—'); }
@@ -914,6 +1174,8 @@
     { id: 'teklif', k: s => s.teklif.length > 0, m: () => 'Kurumsal bir firmadan teklif geldi!', b: () => ['Teklife bak', 'git', 'ag:anlasma'] },
     { id: 'mutsuz', k: s => s.per.some(p => p.mem < 30), m: () => 'Bazı çalışanlarımız çok mutsuz, istifa edebilirler. Zam yapmayı düşün.', b: () => ['Personel', 'git', 'filo:per'] },
     { id: 'eksi', k: s => s.para < 0, m: () => 'Kasa eksiye düştü! Gereksiz araçları satabilir ya da kredi çekebilirsin.', b: () => ['Finans', 'git', 'finans'] },
+    { id: 'operasyon', k: s => s.hat.length >= 1 && s.gun >= 3, m: () => 'Haritanın üstündeki <b>📡 Operasyon</b> düğmesiyle hangi kamyonun nerede olduğunu, yükünü ve bekleyen işleri canlı takip edebilirsin.', b: () => ['Operasyona bak', 'haritaMod', 'op'] },
+    { id: 'kasko', k: s => !s.ayar.kasko && s.yolLog.some(o => o.id === 'kaza' && s.gun - o.g <= 1), m: () => 'Araçlarımızdan biri kaza yaptı. <b>Kasko</b> yaptırırsak kaza ve arıza masraflarının %80\'ini sigorta öder.', b: () => ['Finans', 'git', 'finans'] },
     { id: 'merkez', k: s => s.seviye >= 5 && !Object.values(s.sube).some(b => b.merkez), m: () => 'Aktarma merkezi kurabiliyoruz: o şubeye bağlı hatların kapasitesi %35 artar, bölgedeki talep %10 yükselir.' },
     { id: 'taseron', k: s => s.seviye >= 3 && s.hat.length > 0 && G.taseronPayi(s) > 0.75, m: () => 'Şehirler arası gönderilerin çoğu hâlâ taşeronda. Ağını genişlettikçe kâr artar.', b: () => ['Şube aç', 'yeniSube'] },
     { id: 'gorev', k: s => gorevRozet() > 0 && s.gun >= 2, m: () => 'Toplanmayı bekleyen ödüllerin var! 🎯', b: () => ['Ödüller', 'gorevler'] }
@@ -965,6 +1227,14 @@
       // Harita
       case 'zoom': if (x === 'merkez') { const il = G.IL[S.merkezIl]; UI.vb.w = 520; UI.vb.x = il.cx - 260; UI.vb.y = il.cy - UI.vb.h / 2; } else { const cx = UI.vb.x + UI.vb.w / 2, cy = UI.vb.y + UI.vb.h / 2; UI.vb.w *= +x; UI.vb.h *= +x; UI.vb.x = cx - UI.vb.w / 2; UI.vb.y = cy - UI.vb.h / 2; } vbUygula(); break;
       case 'ilAc': ilAc(x); break;
+      case 'haritaMod': UI.haritaMod = x; git('harita'); break;
+      case 'opDaha': UI.opLimit = 999; ekranYenile(true); break;
+      case 'garajGit': UI.filtre = 'garaj'; sheetKapat(); git('filo', 'arac'); break;
+      case 'krediAc': UI.kr = null; sheetAc(krediSheet); break;
+      case 'krOran': UI.kr.tutar = Math.round(G.krediLimit(S) * +x / 1000) * 1000; sheetYenile(); break;
+      case 'krVade': UI.kr.vade = +x; sheetYenile(); break;
+      case 'krediOnay': { if (!UI.kr || !UI.kr.tutar) { hata('Bir tutar seç.'); break; } if (!hata(G.krediCek(S, UI.kr.tutar, UI.kr.vade))) { G.Ses('para'); toast(`${P(UI.kr.tutar)} kredi kasaya yattı.`, 'basari'); sheetKapat(); kaydet(); } break; }
+      case 'krediKismi': { const k = S.kredi.find(z => z.id === +x); if (k && !hata(G.krediKapat(S, +x, Math.round(k.kalan * 0.25)))) { toast('Ödeme yapıldı.', 'basari'); ekranYenile(true); } break; }
       case 'subeAc': { if (hata(G.subeAc(S, x))) break; G.Ses('para'); G.Titresim('basari'); toast(`${ilAd(x)} şubesi açıldı! Şimdi bir araç al.`, 'basari'); UI.haritaImza = ''; sheetAc(() => ilSheet(x), { canli: true }); kaydet(); break; }
       case 'subeYukselt': if (!hata(G.subeYukselt(S, x))) { G.Ses('para'); toast('Şube yükseltildi: daha fazla park yeri ve talep.', 'basari'); UI.haritaImza = ''; sheetYenile(); kaydet(); } break;
       case 'merkezKur': if (!hata(G.merkezKur(S, x))) { G.Ses('seviye'); toast('Aktarma merkezi kuruldu!', 'basari'); UI.haritaImza = ''; sheetYenile(); kaydet(); } break;
@@ -1105,6 +1375,7 @@
     if (el.id === 'ilAraBas') { UI.ilAra = el.value; const l = $('#ilListeBas'); if (l) l.innerHTML = ilListeHTML(G.ILLER.slice().sort((a, b) => a.name.localeCompare(b.name, 'tr'))); }
     else if (el.id === 'sirketAd') UI.basAd = el.value;
     else if (el.dataset.i === 'subeAra') { UI.subeAra = el.value; const ic = $('#sheet .ic'); const r = yeniSubeSheet(); const pos = el.selectionStart; ic.innerHTML = r.html; const yeni = ic.querySelector('[data-i="subeAra"]'); if (yeni) { yeni.focus(); yeni.setSelectionRange(pos, pos); } }
+    else if (el.dataset.i === 'krediTutar' && UI.kr) { UI.kr.tutar = +el.value; const t = $('#krTutar'); if (t) t.textContent = P(UI.kr.tutar); const o = $('#krOzet'); if (o) o.innerHTML = krediOzet(); }
     else if (el.dataset.i === 'sirketAd' && S) { S.sirket = el.value.trim().slice(0, 24) || 'Kargo Hattı'; }
   }
 
