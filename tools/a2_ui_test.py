@@ -19,18 +19,20 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: hatalar.append(f'sayfa hatası: {e}'))
     pg.on('console', lambda m: hatalar.append(f'konsol: {m.text}') if m.type == 'error' and '404' not in m.text else None)
     pg.goto('http://kargohatti.yerel/index.html?test=1'); time.sleep(0.8)
-    def dokun(sec, ad=None):
+    def dokun(sec, ad=None, tekrar=True):
         try:
             el = pg.locator(sec).first; el.scroll_into_view_if_needed(timeout=2000); bb = el.bounding_box()
             pg.touchscreen.tap(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); time.sleep(0.45); return True
-        except Exception as e: hatalar.append(f'dokunulamadı {ad or sec}: {str(e)[:70]}'); return False
+        except Exception as e:
+            if tekrar: time.sleep(0.6); return dokun(sec, ad, False)
+            hatalar.append(f'dokunulamadı {ad or sec}: {str(e)[:70]}'); return False
     S = lambda e: pg.evaluate(f"() => ({e})")
     pg.fill('#ilAraBas', 'ist'); time.sleep(0.2)
     dokun('[data-a="basIl"][data-x="istanbul"]'); dokun('[data-a="oyunBaslat"]'); time.sleep(0.5)
     for _ in range(4): dokun('#modal [data-a="hosgeldin"]')
     S("G.S.ayar.hiz = 0")
     dokun('#nav-ag', 'ağ'); time.sleep(0.4)
-    kontrol('Ağ ekranında pazar düğmesi', 'Pazar ve rakipler' in pg.inner_text('#main'))
+    kontrol('Ağ ekranında pazar ve prestij düğmeleri', 'Pazar ·' in pg.inner_text('#main') and 'Prestij' in pg.inner_text('#main'))
     dokun('[data-a="rakipAc"]', 'rakipler'); time.sleep(0.5)
     sh = pg.text_content('#sheet') or ''
     kontrol('Rakipler ekranı', 'Türkiye geneli pazar payı' in sh and 'Yıldırım Kargo' in sh and 'Prestij Lojistik' in sh and 'Anadolu Ekspres' in sh)
@@ -40,5 +42,18 @@ with sync_playwright() as p:
     sh = pg.text_content('#sheet') or ''
     kontrol('Şube ekranında pazar payı', 'Pazar payı' in sh and 'Sen' in sh and 'Yıldırım Kargo' in sh)
     pg.screenshot(path=f'{out}/a2-pazar.png')
+    pg.evaluate("() => document.querySelector('#perde').click()"); time.sleep(0.6)
+    dokun('[data-a="prestijAc"]', 'prestij'); time.sleep(0.5)
+    sh = pg.text_content('#sheet') or ''
+    kontrol('Prestij ekranı', 'Prestiji oluşturanlar' in sh and 'Zamanında teslim' in sh and 'Soğuk zincir' in sh)
+    pg.screenshot(path=f'{out}/a2-prestij.png')
+    pg.evaluate("() => document.querySelector('#perde').click()"); time.sleep(0.6)
+    S("(() => { G.S.seviye = 5; G.S.teklif = [{ id: 501, firma: 'Teknoport', il: 'istanbul', paket: 300, fiyat: 450, sure: 10, sla: 0.9, tur: 'soguk', ceza: 5000, bonus: 50000, son: G.S.gun + 2 }, { id: 502, firma: 'Moda Dolabı', il: 'istanbul', paket: 300, fiyat: 470, sure: 10, sla: 0.9, tur: 'degerli', ceza: 5000, bonus: 50000, son: G.S.gun + 2 }]; G.S.prestij.puan = 250; })()")
+    dokun('[data-a="agSek"][data-x="anlasma"]', 'anlaşmalar'); time.sleep(0.4)
+    m = pg.inner_text('#main')
+    kontrol('Teklifte kargo türü ve gereksinim', 'Soğuk zincir' in m and 'soğutucu takmalısın' in m and 'prestij gerekir' in m)
+    pg.screenshot(path=f'{out}/a2-teklif.png', full_page=False)
+    dokun('[data-a="teklifKabul"][data-x="501"]', 'kabul'); time.sleep(0.4)
+    kontrol('Soğutucusuz soğuk zincir reddedildi', S("G.S.anlasma.length") == 0)
     b.close()
 print('\n'.join(notlar)); print('HATALAR:'); print('\n'.join(hatalar) if hatalar else 'yok')

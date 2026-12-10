@@ -136,6 +136,7 @@
     kis: { ad: 'Kış lastiği', ikon: '❄️', oran: 0.012, min: 5000, aciklama: 'Karda mahsur kalma %70, lastik patlaması %30 azalır.' },
     kit: { ad: 'Yakıt tasarruf kiti', ikon: '⛽', oran: 0.02, min: 8000, aciklama: 'Yakıt gideri %10 düşer.' },
     kam: { ad: 'Araç kamerası', ikon: '📹', oran: 0.006, min: 3000, aciklama: 'Mazot ve kargo hırsızlığı büyük ölçüde azalır; kazada onarım masrafının %20\'si karşı taraftan alınır.' },
+    sogutucu: { ad: 'Soğutucu', ikon: '🧊', oran: 0.035, min: 22000, aciklama: 'Soğuk zincir anlaşmaları için gerekir: anlaşmanın şubesinde en az bir soğutuculu araç olmalı.' },
     raf: { ad: 'Raf sistemi', ikon: '🗄️', oran: 0.02, min: 6000, yerel: true, aciklama: 'Şehir içi dağıtım kapasitesi %10 artar.' }
   };
   G.donanimFiyat = (tip, k) => Math.round(Math.max(G.DONANIM[k].min, G.ARAC[tip].fiyat * G.DONANIM[k].oran) / 100) * 100;
@@ -165,6 +166,16 @@
     { id: 'prestij', ad: 'Prestij Lojistik', renk: '#a78bfa', strateji: 'kalite', fiyat: 1.14, kalite: 82, marka: 70, kasa: 80e6,
       bas: { istanbul: 3, ankara: 2, izmir: 2, antalya: 1, bursa: 1, kocaeli: 1 }, aciklama: 'Pahalı ama güvenilir. Büyük şehirlerde kurumsal müşterileri hedefler.' }
   ];
+  // Kargo türleri (kurumsal anlaşmalarla gelir). fiyat: paket ücreti çarpanı, hassas: hasar riskli pay, sure: teslim hedefi (saat)
+  G.KARGO_TUR = {
+    normal: { ad: 'Normal', ikon: '📦', fiyat: 1, hassas: 0.15, sure: 30, prestij: 0, aciklama: 'Standart gönderiler.' },
+    kirilabilir: { ad: 'Kırılabilir', ikon: '🥂', fiyat: 1.25, hassas: 0.6, sure: 30, prestij: 0, aciklama: 'Hasar riski yüksek: dikkatli kuryeler ve yük sigortası önemli.' },
+    acil: { ad: 'Acil', ikon: '⚡', fiyat: 1.4, hassas: 0.1, sure: 14, prestij: 200, aciklama: 'Teslim süresi yarı yarıya kısa. Dağıtım kapasitesi bol olmalı.' },
+    soguk: { ad: 'Soğuk zincir', ikon: '❄️', fiyat: 1.5, hassas: 0.15, sure: 24, prestij: 200, gerek: 'sogutucu', aciklama: 'Şubede en az bir soğutuculu araç gerekir; yoksa her gün ceza kesilir.' },
+    degerli: { ad: 'Değerli', ikon: '💎', fiyat: 1.8, hassas: 0.35, sure: 30, prestij: 600, aciklama: 'Elektronik, mücevher. Yüksek ücret, yüksek hasar tazminatı; prestij ister.' }
+  };
+  // Prestij kademeleri (puan 0-1000)
+  G.PRESTIJ_KADEME = [{ min: 0, ad: 'Yerel' }, { min: 200, ad: 'Bölgesel' }, { min: 400, ad: 'Ulusal' }, { min: 600, ad: 'Kurumsal' }, { min: 800, ad: 'Sektör lideri' }];
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

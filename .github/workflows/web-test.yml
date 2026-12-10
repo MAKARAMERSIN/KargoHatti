@@ -21,7 +21,7 @@ jobs:
         run: node tools/a0_test.js
       - name: Rota, donanım, ekspertiz, sigorta (A1)
         run: node tools/a1_test.js
-      - name: Rakip şirketler (A2)
+      - name: Rakipler, prestij, kargo türleri (A2)
         run: node tools/a2_test.js
       - name: Rastgele eylem testi
         run: node tools/fuzz_test.js 3 90

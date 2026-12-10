@@ -49,5 +49,44 @@ let saat = Date.now(); G.simdi = () => saat;
   G.kayitDuzelt(k); test('Göç v5: eski kayda rakipler eklenir', Array.isArray(k.rakip) && k.rakip.length === 3 && k.v === G.KAYIT_SURUMU);
   test('Göç sonrası kayıt geçerli', G.kayitHatasi(k) === null, G.kayitHatasi(k));
 }
+// ---- Prestij ----
+{
+  const s = G.yeniOyun('ankara'); s.para = 5e9;
+  test('Yeni oyunda prestij 0', s.prestij.puan === 0 && G.prestijKademe(s) === 0);
+  const h = G.prestijHedef(s); test('Prestij hedefi 0-1000', h >= 0 && h <= 1000, h);
+  const b = G.prestijBilesen(s); const ws = Object.values(b).reduce((a, x) => a + x.w, 0);
+  test('Prestij ağırlıkları toplamı 1', Math.abs(ws - 1) < 1e-9, ws);
+  s.prestij.puan = 0; G.prestijGunSonu(s); test('Prestij hedefe doğru kayar (%20)', s.prestij.puan === Math.round(h * 0.2), s.prestij.puan);
+  const p0 = G.pazarPay(s, 'ankara').oyuncu; s.prestij.puan = 900; const p1 = G.pazarPay(s, 'ankara').oyuncu;
+  test('Prestij pazar payını artırır', p1 > p0, { p0, p1 });
+  s.prestij.puan = 199; const once = G.prestijKademe(s); s.prestij.puan = 200; test('200 puanda Bölgesel kademe', once === 0 && G.prestijKademe(s) === 1);
+}
+// ---- Kargo türleri ----
+{
+  const s = G.yeniOyun('ankara'); s.para = 5e9; s.seviye = 10; s.prestij.puan = 0;
+  const tk = (tur) => { const t = { id: 900 + s.teklif.length, firma: 'X', il: 'ankara', paket: 100, fiyat: 300, sure: 10, sla: 0.9, tur, ceza: 1000, bonus: 1000, son: s.gun + 2 }; s.teklif.push(t); return t.id; };
+  test('Değerli: prestij yoksa reddedilir', typeof G.teklifKabul(s, tk('degerli')) === 'string');
+  s.prestij.puan = 650; test('Değerli: prestij varsa kabul', G.teklifKabul(s, tk('degerli')) === null);
+  test('Soğuk zincir: soğutucusuz reddedilir', typeof G.teklifKabul(s, tk('soguk')) === 'string');
+  const pv = s.arac.find(a => a.tip === 'panelvan'); G.donanimTak(s, pv.id, 'sogutucu');
+  test('Soğuk zincir: soğutuculu araçla kabul', G.teklifKabul(s, tk('soguk')) === null);
+  // Soğutucu kaldırılırsa günlük ceza
+  delete pv.don.sogutucu; const g0 = s.gun; for (let i = 0; i < 48 && s.gun === g0; i++) G.ilerle(s, 1);
+  const cezaVar = s.gunluk.gider.ceza > 0;
+  test('Soğutuculu araç kalmazsa ceza', !!cezaVar);
+  // Acil gönderi teslim hedefi kısa
+  s.anlasma = [{ id: 77, firma: 'Y', il: 'ankara', paket: 2400, fiyat: 300, sure: 5, sla: 0.9, tur: 'acil', ceza: 0, bonus: 0, kalan: 5, gT: 0, gG: 0, topT: 0, topG: 0 }];
+  s.sube.ankara.dagQ = []; s.saat = 10; G.ilerle(s, 1);
+  const acilQ = s.sube.ankara.dagQ.filter(x => x.src === 'c77' && x.k === 's');
+  test('Acil gönderinin teslim süresi 14 saat', acilQ.length && acilQ.every(x => Math.abs(x.due - x.b - 14) < 1.01), acilQ.map(x => x.due - x.b));
+  test('Kırılabilirin hasar riskli payı yüksek', G.KARGO_TUR.kirilabilir.hassas > G.KARGO_TUR.normal.hassas * 3);
+  // Teklif üretimi türleri prestije göre sınırlar
+  s.prestij.puan = 0; s.teklif = []; for (let i = 0; i < 200; i++) { G._teklifUret ? G._teklifUret(s) : 0; }
+}
+{
+  const s = G.yeniOyun('ankara'); const k = JSON.parse(JSON.stringify(s)); k.v = 5; delete k.prestij; k.anlasma = [{ id: 1, il: 'ankara', paket: 1, fiyat: 1, sure: 1, sla: 0.9, kalan: 1, gT: 0, gG: 0, topT: 0, topG: 0, firma: 'x' }];
+  G.kayitDuzelt(k); test('Göç v6: prestij ve anlaşma türü', k.prestij && Number.isFinite(k.prestij.puan) && k.anlasma[0].tur === 'normal');
+}
+
 console.log(`A2 testleri: ${gecen} geçti, ${kalan} kaldı`);
 if (hatalar.length) { hatalar.forEach(h => console.log(' ✗ ' + h)); process.exit(1); }

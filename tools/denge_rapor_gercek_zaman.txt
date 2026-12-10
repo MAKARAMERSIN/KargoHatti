@@ -1,78 +1,52 @@
-Denge raporu (gerçek zaman) · 40 gerçek gün · oyun günü tavanı 900 · iller: mugla, istanbul · 772 sn
+Denge raporu (gerçek zaman) · 40 gerçek gün · oyun günü tavanı 900 · iller: mugla, istanbul · 650 sn
 
 ■ Hızlı (verimli oyuncu) · 3x, 60 dk/gün
  g.gün  oyun g.  sv  şube  araç        kasa   net/oyun g.(7)      borç
-     1       29   7     3    24    10,3 Mn ₺    1.429.732 ₺        0 ₺
-     3       89  18    10   175    41,6 Mn ₺    8.195.853 ₺        0 ₺
-     7      209  31    23   709    65,7 Mn ₺      12,9 Mn ₺        0 ₺
-    14      419  44    51  1727   209,5 Mn ₺    8.448.498 ₺        0 ₺
-    21      629  52    79  2272    13,3 Mn ₺    5.204.399 ₺        0 ₺
+     1       29   8     4    28    12,9 Mn ₺    2.012.892 ₺        0 ₺
+     3       89  19    10   189    76,5 Mn ₺      11,1 Mn ₺        0 ₺
+     7      209  31    23   820   267,6 Mn ₺      23,4 Mn ₺        0 ₺
+    14      419  45    52  2049   191,7 Mn ₺    9.979.070 ₺        0 ₺
+    21      629  53    79  2606 -2.007.694 ₺    2.899.422 ₺        0 ₺
    10 şube: 4. gerçek gün (oyun günü 104)
    40 şube: 12. gerçek gün (oyun günü 344)
-   81 il:   23. gerçek gün (oyun günü 674)
-   eksi kasa (oyun günü): 302 · kredi çekimi: 0 · bitiş: 23 gerçek / 675 oyun günü
-
-■ Yavaş (rahat oyuncu) · 1x, 45 dk/gün
- g.gün  oyun g.  sv  şube  araç        kasa   net/oyun g.(7)      borç
-     1        7   4     1     2  5.636.354 ₺      280.725 ₺        0 ₺
-     3       22   6     3    11    12,9 Mn ₺    1.353.501 ₺        0 ₺
-     7       52  12    11    56      41 Mn ₺    5.667.769 ₺        0 ₺
-    14      104  19    30   197    38,7 Mn ₺    8.851.474 ₺        0 ₺
-    21      157  24    49   380    74,2 Mn ₺      16,6 Mn ₺        0 ₺
-    28      209  28    58   476   577,9 Mn ₺      11,5 Mn ₺        0 ₺
-    35      262  32    66   563    1,14 Mr ₺      18,1 Mn ₺        0 ₺
-   10 şube: 7. gerçek gün (oyun günü 52)
-   40 şube: 18. gerçek gün (oyun günü 135)
-   81 il:   ulaşılmadı
-   eksi kasa (oyun günü): 0 · kredi çekimi: 0 · bitiş: 40 gerçek / 300 oyun günü
+   81 il:   21. gerçek gün (oyun günü 629)
+   eksi kasa (oyun günü): 245 · kredi çekimi: 0 · bitiş: 21 gerçek / 630 oyun günü
 
 ■ Otomasyon ağırlıklı · 2x, 30 dk/gün
  g.gün  oyun g.  sv  şube  araç        kasa   net/oyun g.(7)      borç
-     1        9   4     1     4  5.016.772 ₺      390.433 ₺        0 ₺
-     3       29   8     4    24    17,5 Mn ₺    1.623.307 ₺        0 ₺
-     7       69  15    12   114    46,3 Mn ₺    6.036.386 ₺        0 ₺
-    14      139  25    33   406   190,7 Mn ₺      15,6 Mn ₺        0 ₺
-    21      209  31    56   693   583,2 Mn ₺      15,6 Mn ₺        0 ₺
-    28      279  36    74   892    1,18 Mr ₺      15,1 Mn ₺        0 ₺
-    35      349  39    80   916    2,02 Mr ₺      14,1 Mn ₺        0 ₺
-   10 şube: 7. gerçek gün (oyun günü 69)
-   40 şube: 17. gerçek gün (oyun günü 169)
-   81 il:   35. gerçek gün (oyun günü 349)
-   eksi kasa (oyun günü): 0 · kredi çekimi: 0 · bitiş: 35 gerçek / 350 oyun günü
+     1        9   4     1     6  5.353.724 ₺      488.315 ₺        0 ₺
+     3       29   9     4    29    25,2 Mn ₺    2.456.392 ₺        0 ₺
+     7       69  16    14   154    72,2 Mn ₺      11,1 Mn ₺        0 ₺
+    14      139  26    35   464   457,1 Mn ₺      17,6 Mn ₺        0 ₺
+    21      209  33    59   776    1,17 Mr ₺      20,4 Mn ₺        0 ₺
+    28      279  38    76   976    2,18 Mr ₺        18 Mn ₺        0 ₺
+   10 şube: 7. gerçek gün (oyun günü 64)
+   40 şube: 17. gerçek gün (oyun günü 164)
+   81 il:   33. gerçek gün (oyun günü 324)
+   eksi kasa (oyun günü): 0 · kredi çekimi: 0 · bitiş: 33 gerçek / 325 oyun günü
 
-Denge raporu (gerçek zaman) · 40 gerçek gün · oyun günü tavanı 900 · iller: mugla, istanbul · 1267 sn
-
-■ Agresif yatırımcı · 5x, 60 dk/gün
- g.gün  oyun g.  sv  şube  araç        kasa   net/oyun g.(7)      borç
-     1       49  11     5    53    16,2 Mn ₺    2.567.526 ₺ 6.855.532 ₺
-     3      149  23    12   314    48,8 Mn ₺    9.938.306 ₺        0 ₺
-     7      349  37    27  1069    82,4 Mn ₺      14,8 Mn ₺        0 ₺
-    14      699  52    60  2350   106,9 Mn ₺    5.914.913 ₺        0 ₺
-   10 şube: 3. gerçek gün (oyun günü 124)
-   40 şube: 11. gerçek gün (oyun günü 524)
-   81 il:   18. gerçek gün (oyun günü 899) · 1/2 oyunda
-   eksi kasa (oyun günü): 533 · kredi çekimi: 32 · bitiş: 18 gerçek / 900 oyun günü
+Denge raporu (gerçek zaman) · 40 gerçek gün · oyun günü tavanı 900 · iller: mugla, istanbul · 696 sn
 
 ■ Kredili · 3x, 60 dk/gün
  g.gün  oyun g.  sv  şube  araç        kasa   net/oyun g.(7)      borç
-     1       29   8     4    30      13 Mn ₺    2.013.678 ₺ 5.378.115 ₺
-     3       89  19    12   201    53,2 Mn ₺    9.318.293 ₺        0 ₺
-     7      209  31    25   783    85,2 Mn ₺      16,3 Mn ₺ 4.780.711 ₺
-    14      419  44    53  1850   301,9 Mn ₺        14 Mn ₺        0 ₺
-   10 şube: 3. gerçek gün (oyun günü 74)
-   40 şube: 11. gerçek gün (oyun günü 329)
+     1       29   8     4    33      17 Mn ₺    2.489.952 ₺ 5.242.814 ₺
+     3       89  19    11   213    50,7 Mn ₺      13,5 Mn ₺        0 ₺
+     7      209  32    24   858   108,6 Mn ₺      21,2 Mn ₺        0 ₺
+    14      419  46    53  2112   344,9 Mn ₺        19 Mn ₺        0 ₺
+   10 şube: 3. gerçek gün (oyun günü 89)
+   40 şube: 12. gerçek gün (oyun günü 344)
    81 il:   20. gerçek gün (oyun günü 599)
-   eksi kasa (oyun günü): 171 · kredi çekimi: 13 · bitiş: 20 gerçek / 600 oyun günü
+   eksi kasa (oyun günü): 170 · kredi çekimi: 10 · bitiş: 20 gerçek / 600 oyun günü
 
 ■ Kredisiz, temkinli · 2x, 60 dk/gün
  g.gün  oyun g.  sv  şube  araç        kasa   net/oyun g.(7)      borç
-     1       19   6     2    11  7.997.499 ₺      869.715 ₺        0 ₺
-     3       59  14     8    91    31,1 Mn ₺    5.600.526 ₺        0 ₺
-     7      139  25    21   443    80,1 Mn ₺        15 Mn ₺        0 ₺
-    14      279  37    47  1208   154,6 Mn ₺      13,4 Mn ₺        0 ₺
-    21      419  45    76  1705    99,5 Mn ₺      10,8 Mn ₺        0 ₺
-   10 şube: 4. gerçek gün (oyun günü 69)
-   40 şube: 13. gerçek gün (oyun günü 249)
-   81 il:   23. gerçek gün (oyun günü 459)
-   eksi kasa (oyun günü): 61 · kredi çekimi: 0 · bitiş: 23 gerçek / 460 oyun günü
+     1       19   6     2    12  7.710.038 ₺      959.617 ₺        0 ₺
+     3       59  15     8    96    56,3 Mn ₺    7.788.402 ₺        0 ₺
+     7      139  26    20   534   118,8 Mn ₺      23,2 Mn ₺        0 ₺
+    14      279  38    46  1398   324,2 Mn ₺      19,6 Mn ₺        0 ₺
+    21      419  46    75  2021    60,3 Mn ₺    7.778.532 ₺        0 ₺
+   10 şube: 4. gerçek gün (oyun günü 79)
+   40 şube: 13. gerçek gün (oyun günü 259)
+   81 il:   23. gerçek gün (oyun günü 449)
+   eksi kasa (oyun günü): 75 · kredi çekimi: 0 · bitiş: 23 gerçek / 450 oyun günü
 

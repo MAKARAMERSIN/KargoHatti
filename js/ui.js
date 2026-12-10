@@ -408,6 +408,22 @@
     for (const k in top) top[k] /= Math.max(1, w);
     return top;
   }
+  function prestijSheet() {
+    const b = G.prestijBilesen(S); const p = S.prestij.puan || 0; const ki = G.prestijKademe(S); const sonraki = G.PRESTIJ_KADEME[ki + 1];
+    const hedef = G.prestijHedef(S);
+    return {
+      baslik: '🏆 Şirket prestiji',
+      html: `<div class="kart" style="text-align:center"><div style="font-size:34px;font-weight:800">${p}</div><div><span class="etiket acc">${G.PRESTIJ_KADEME[ki].ad}</span></div>
+          ${sonraki ? `<div style="margin-top:10px">${cubuk((p - G.PRESTIJ_KADEME[ki].min) / (sonraki.min - G.PRESTIJ_KADEME[ki].min))}</div><div class="kucuk" style="margin-top:4px">${sonraki.ad} kademesine ${sonraki.min - p} puan</div>` : '<div class="kucuk" style="margin-top:8px">En üst kademedesin.</div>'}
+          <div class="kucuk" style="margin-top:6px">Bugünkü performansın ${hedef} puanı hak ediyor; prestij her gün bu değere doğru yavaşça kayar.</div></div>
+        <div class="kart"><b>Prestiji oluşturanlar</b>${Object.values(b).map(x => `<div style="margin:7px 0"><div class="ksat kucuk"><span style="flex:1">${x.ad} <span style="opacity:.6">(%${Math.round(x.w * 100)})</span></span><b style="color:var(--ink)">${yuzde(x.v)}</b></div>${cubuk(x.v, x.v < 0.35 ? 'var(--warn)' : 'var(--ok)')}</div>`).join('')}</div>
+        <div class="kart"><b>Prestij ne sağlar?</b><div class="liste" style="margin-top:6px">
+          <div class="sat"><span>Pazar payında çekim gücü</span><b>+%${Math.round(20 * p / 1000)}</b></div>
+          <div class="sat"><span>Kurumsal tekliflerin büyüklüğü</span><b>+%${Math.round(p / 10)}</b></div>
+          ${Object.values(G.KARGO_TUR).filter(k => k.prestij > 0).map(k => `<div class="sat"><span>${k.ikon} ${k.ad} gönderiler</span><b class="${p >= k.prestij ? 'ok' : ''}">${p >= k.prestij ? 'Açık' : k.prestij + ' puanda'}</b></div>`).join('')}
+        </div></div>`
+    };
+  }
   function rakipSheet() {
     const gp = genelPay(); const rk = S.rakip || [];
     const sat = (ad, renk, v) => `<div style="margin:6px 0"><div class="ksat kucuk"><span style="flex:1"><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${renk};margin-right:6px"></span>${ad}</span><b style="color:var(--ink)">${yuzde(v)}</b></div>${cubuk(v, renk)}</div>`;
@@ -759,7 +775,7 @@
   function subeListe() {
     const ts = G.taseronPayi(S);
     const sub = Object.keys(S.sube).sort((a, b) => (G.subeBekleyen(S, b) / Math.max(1, G.subeKapasite(S, b))) - (G.subeBekleyen(S, a) / Math.max(1, G.subeKapasite(S, a))));
-    return `<button class="btn ikincil tam" style="margin-bottom:10px" data-a="rakipAc">📊 Pazar ve rakipler · payın ${yuzde(genelPay().oyuncu || 0)}</button><div class="kart"><div class="izgara">
+    return `<div class="btnler" style="margin-bottom:10px"><button class="btn ikincil" data-a="prestijAc">🏆 Prestij ${S.prestij.puan || 0} · ${G.PRESTIJ_KADEME[G.prestijKademe(S)].ad}</button><button class="btn ikincil" data-a="rakipAc">📊 Pazar · ${yuzde(genelPay().oyuncu || 0)}</button></div><div class="kart"><div class="izgara">
         <div class="ist"><span class="kucuk">Şube</span><b>${G.subeSayisi(S)} / ${G.maxSube(S)}</b></div>
         <div class="ist"><span class="kucuk">İtibar</span><b class="${S.itibar >= 70 ? 'ok' : S.itibar < 40 ? 'bad' : ''}">${Math.round(S.itibar)}/100</b></div>
         <div class="ist"><span class="kucuk">Taşerondaki pay</span><b class="${ts > 0.7 ? 'warn' : ''}">${yuzde(ts)}</b></div>
@@ -853,12 +869,12 @@
     if (S.seviye < 3) return `<div class="kart"><b>🔒 Kurumsal anlaşmalar seviye 3'te açılır</b><p class="kucuk">E-ticaret firmaları sana her gün garanti gönderi verir. Zamanında teslim hedefini tutturursan prim alırsın.</p></div>`;
     return `<p class="kucuk">Aynı anda en fazla ${G.maxAnlasma(S)} anlaşma yürütebilirsin. Hedefin altında kalırsan günlük ceza kesilir.</p>
       <h3>Aktif (${S.anlasma.length})</h3>
-      ${S.anlasma.map(a => { const oran = a.topT ? 1 - a.topG / a.topT : 1; return `<div class="kart"><div class="ksat"><div class="kik">🤝</div><div class="kb"><b>${esc(a.firma)}</b><div class="kucuk">${esc(ilAd(a.il))} · ${N(a.paket)} paket/gün · ${P(a.fiyat)}/paket</div><div class="kucuk">Zamanında: <span class="${oran >= a.sla ? 'ok' : 'bad'}">${yuzde(oran)}</span> (hedef ${yuzde(a.sla)}) · ${a.kalan} gün kaldı</div></div></div></div>`; }).join('') || '<p class="kucuk">Aktif anlaşma yok.</p>'}
+      ${S.anlasma.map(a => { const oran = a.topT ? 1 - a.topG / a.topT : 1; return `<div class="kart"><div class="ksat"><div class="kik">${(G.KARGO_TUR[a.tur] || G.KARGO_TUR.normal).ikon}</div><div class="kb"><b>${esc(a.firma)}</b><div class="kucuk">${esc(ilAd(a.il))} · ${N(a.paket)} paket/gün · ${P(a.fiyat)}/paket</div><div class="kucuk">Zamanında: <span class="${oran >= a.sla ? 'ok' : 'bad'}">${yuzde(oran)}</span> (hedef ${yuzde(a.sla)}) · ${a.kalan} gün kaldı</div></div></div></div>`; }).join('') || '<p class="kucuk">Aktif anlaşma yok.</p>'}
       <h3>Teklifler (${S.teklif.length})</h3>
-      ${S.teklif.map(t => `<div class="kart"><b>${esc(t.firma)}</b> <span class="etiket">${esc(ilAd(t.il))}</span>
+      ${S.teklif.map(t => { const kt = G.KARGO_TUR[t.tur] || G.KARGO_TUR.normal; const kilit = (S.prestij.puan || 0) < kt.prestij; const eksik = kt.gerek && !G.subedekiAraclar(S, t.il).some(a => a.don && a.don[kt.gerek]); return `<div class="kart"><b>${esc(t.firma)}</b> <span class="etiket">${esc(ilAd(t.il))}</span> <span class="etiket ${t.tur && t.tur !== 'normal' ? 'acc' : ''}">${kt.ikon} ${kt.ad}</span>${t.tur && t.tur !== 'normal' ? `<div class="kucuk" style="margin-top:4px">${kt.aciklama}</div>` : ''}${kilit ? `<div class="kucuk warn" style="margin-top:4px">🔒 ${kt.prestij} prestij gerekir (şu an ${S.prestij.puan}).</div>` : eksik ? `<div class="kucuk warn" style="margin-top:4px">🧊 ${esc(ilAd(t.il))} şubesindeki bir araca ${G.DONANIM[kt.gerek].ad.toLowerCase()} takmalısın.</div>` : ''}
         <div class="liste" style="margin-top:6px"><div class="sat"><span>Günlük gönderi</span><b>${N(t.paket)}</b></div><div class="sat"><span>Paket başı</span><b>${P(t.fiyat)}</b></div><div class="sat"><span>Süre</span><b>${t.sure} gün</b></div><div class="sat"><span>Zamanında teslim hedefi</span><b>${yuzde(t.sla)}</b></div><div class="sat"><span>Hedef tutmazsa günlük ceza</span><b class="bad">${P(t.ceza)}</b></div><div class="sat"><span>Bitişte prim</span><b class="ok">${P(t.bonus)}</b></div></div>
         <div class="btnler" style="margin-top:8px"><button class="btn ikincil" data-a="teklifRed" data-x="${t.id}">Reddet</button><button class="btn" data-a="teklifKabul" data-x="${t.id}">Kabul et</button></div>
-        <div class="kucuk" style="margin-top:4px">Teklif ${t.son - S.gun + 1} gün geçerli.</div></div>`).join('') || '<p class="kucuk">Şu an teklif yok. Yeni teklifler gün sonlarında gelir.</p>'}`;
+        <div class="kucuk" style="margin-top:4px">Teklif ${t.son - S.gun + 1} gün geçerli.</div></div>`; }).join('') || '<p class="kucuk">Şu an teklif yok. Yeni teklifler gün sonlarında gelir.</p>'}`;
   }
 
   // ================== Finans ==================
@@ -1581,6 +1597,7 @@
       case 'ayirimKur': if (!hata(G.ayirimKur(S, x))) { G.Ses('para'); toast('Ayırım bandı kuruldu: depo kapasitesi %40 arttı.', 'basari'); kaydet(); sheetYenile(); } break;
       case 'spotKabul': if (!hata(G.spotKabul(S, +x))) { G.Ses('para'); toast('Spot yük kabul edildi; hat kuyruğuna eklendi.', 'basari'); kaydet(); ekranYenile(true); } break;
       case 'spotRed': G.spotRed(S, +x); ekranYenile(true); break;
+      case 'prestijAc': sheetAc(prestijSheet, { canli: true }); break;
       case 'rakipAc': sheetAc(rakipSheet, { canli: true }); break;
       case 'reklamOdul': await reklamOdul(x); break;
       // Görevler
