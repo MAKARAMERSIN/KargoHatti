@@ -75,7 +75,8 @@
   }
   const blok = b => Math.floor(b.b / 12);
   const dagAnahtar = b => b.k + '|' + b.src + '|' + blok(b);
-  const hatAnahtar = b => b.d;
+  const hatAnahtar = b => b.src === 'spot' ? b.d + '|spot' : b.d;
+  const ykey = x => x.d + '|' + x.k + (x.src === 'spot' ? '|spot' : '');
   function kuyrukAl(q, kap) {
     // q'dan en fazla kap kadar paket al (baştan), parçalı bucket'ları böl
     const alinan = [];
@@ -99,7 +100,7 @@
       para: G.BASLANGIC_PARA, gem: 20, xp: 0, seviye: 1, itibar: 55,
       gun: 1, saat: 8, mutlak: 8, kalanSaat: 0,
       sube: {}, hat: [], arac: [], per: [], aday: [], ikinciEl: [],
-      anlasma: [], teklif: [], etki: [], bekleyenOlay: null, olayGecmis: {},
+      anlasma: [], teklif: [], spot: [], etki: [], bekleyenOlay: null, olayGecmis: {},
       gorev: null, basarim: {}, kredi: [],
       ist: { teslim: 0, gelir: 0, anlasma: 0, partner: 0, enYuksekGun: 0 },
       gunluk: null, gecmis: [], netSaatlik: 0,
@@ -126,7 +127,7 @@
   };
 
   function yeniSube(s, seviye) {
-    return { seviye, merkez: false, kuruldu: s.gun, dagQ: [], reklamBitis: 0, gunT: 0, gunG: 0, dunT: 0, dunG: 0, dunGelen: 0, gunGelen: 0 };
+    return { seviye, depo: 1, merkez: false, kuruldu: s.gun, dagQ: [], reklamBitis: 0, gunT: 0, gunG: 0, dunT: 0, dunG: 0, dunGelen: 0, gunGelen: 0 };
   }
   function aracEkle(s, tip, yer, ekstra) {
     const a = Object.assign({ id: yeniId(s, 'arac'), tip, plaka: plakaUret(s, yer.t === 's' ? yer.il : s.merkezIl), yer, sofor: null, durum: 100, km: 0, yas: 0, ariza: 0, kaplama: s.kaplama.secili, kasko: !!s.ayar.kasko, don: {} }, ekstra || {});
@@ -142,7 +143,7 @@
 
   function gunlukSifirla(s) {
     s.gunluk = {
-      gelir: { teslim: 0, partner: 0, anlasma: 0, diger: 0 },
+      gelir: { teslim: 0, partner: 0, anlasma: 0, spot: 0, diger: 0 },
       gider: { maas: 0, yakit: 0, kira: 0, bakim: 0, sigorta: 0, faiz: 0, ceza: 0, tazminat: 0, yonetim: 0, yatirim: 0, diger: 0 },
       teslim: 0, gec: 0, partner: 0, hasar: 0, gelen: 0, kacan: 0, olay: 0, olayTutar: 0
     };
@@ -261,11 +262,28 @@
   }
   G.gunlukTalep = gunlukTalep;
 
-  function kabulOrani(s, il) { // kapasite dolunca yeni siparişlerin ne kadarı kabul edilir
+  // Depo kapasitesi: şubede aynı anda bekleyebilecek paket sayısı
+  G.depoKap = (s, il) => { const b = s.sube[il]; if (!b) return 0; return Math.round(G.DEPO_KAP[b.depo || 1] * (b.ayirim ? G.AYIRIM.kap : 1)); };
+  G.depoYukseltMaliyet = (s, il) => { const b = s.sube[il]; const d = b.depo || 1; if (d >= 5) return 0; return Math.round(250000 * Math.pow(Math.max(0.5, popOlcek(il)), 0.6) * G.DEPO_KAT[d + 1] / 1000) * 1000; };
+  G.ayirimMaliyet = (s, il) => Math.round(G.AYIRIM.taban * Math.pow(Math.max(0.5, popOlcek(il)), 0.5) / 1000) * 1000;
+  G.depoYukselt = function (s, il) {
+    const b = s.sube[il]; if (!b) return 'Şube yok.'; if ((b.depo || 1) >= 5) return 'Depo en üst seviyede.';
+    const m = G.depoYukseltMaliyet(s, il); if (s.para < m) return 'Kasada yeterli para yok.';
+    G.giderEkle(s, 'yatirim', m); b.depo = (b.depo || 1) + 1; return null;
+  };
+  G.ayirimKur = function (s, il) {
+    const b = s.sube[il]; if (!b) return 'Şube yok.'; if (b.ayirim) return 'Ayırım bandı zaten kurulu.';
+    if ((b.depo || 1) < G.AYIRIM.minDepo) return `Önce depoyu ${G.AYIRIM.minDepo}. seviyeye yükselt.`;
+    const m = G.ayirimMaliyet(s, il); if (s.para < m) return 'Kasada yeterli para yok.';
+    G.giderEkle(s, 'yatirim', m); b.ayirim = true; return null;
+  };
+  function kabulOrani(s, il) { // kapasite ya da depo dolunca yeni siparişlerin ne kadarı kabul edilir
     const b = s.sube[il]; if (!b) return 0;
     const kap = G.subeKapasite(s, il); const bek = qToplam(b.dagQ);
     if (kap <= 0) return 0.02;
-    return clamp(0.9 - bek / kap, 0.02, 1);
+    const dk = G.depoKap(s, il);
+    const depo = clamp((dk - bek) / (0.3 * dk), 0.02, 1); // depo %70'i aşınca kabul düşer
+    return Math.min(clamp(0.9 - bek / kap, 0.02, 1), depo);
   }
   G.kabulOrani = kabulOrani;
   function soforCarpan(s, a, pm) {
@@ -494,7 +512,7 @@
     if (!s._yol) yonlendirmeKur(s);
     const h = s.saat;
     const gc = G.gelirCarpan(s) * G.fiyatCarpan(s);
-    const gelirBas = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0);
+    const gelirBas = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0) + (s.gunluk.gelir.spot || 0);
     const subeler = G.aktifSubeler(s);
     // Bu saat için önbellek: kişiler, şube/hat araç grupları, kapasiteler
     const pm = new Map(s.per.map(p => [p.id, p]));
@@ -563,7 +581,7 @@
       }
       // Taşeron ağından bu şubeye gelen paketler (teslim ücreti alınır)
       const kapG = G.subeKapasite(s, il), bekG = qToplam(b.dagQ);
-      const kabul = kapG > 0 ? clamp(0.9 - bekG / kapG, 0, 1) : 0; // taşeron, kaldıramayacağın kadar göndermez
+      const kabul = kapG > 0 ? Math.min(clamp(0.9 - bekG / kapG, 0, 1), kabulOrani(s, il)) : 0; // taşeron, kaldıramayacağın kadar göndermez
       const gelen = gunlukTalep(s, il) * 0.3 * (1 - dag.kapsanan) * SAAT_EGRI[h] * kabul;
       if (gelen > 0) { bucketEkle(b.dagQ, { n: gelen, nh: gelen * HASSAS_PAY, v: gelen * PARTNER_TESLIM_UCRET, b: s.mutlak, due: s.mutlak + 30, k: 's', src: 'p', d: il }, dagAnahtar); b.gunGelen += gelen; }
     }
@@ -575,20 +593,22 @@
       ht._gunlukKap = bi.gunlukKap;
       ht.yolda = ht.yolda || [];
       let tasinan = 0;
+      ht.gun = ht.gun || { ab: 0, ba: 0, kap: 0 }; ht.gun.kap += bi.saatlikKap;
       for (const yon of ['ab', 'ba']) {
         const q = yon === 'ab' ? ht.qAB : ht.qBA;
         const alinan = kuyrukAl(q, bi.saatlikKap);
+        for (const x of alinan) ht.gun[yon] += x.n;
         const varis = Math.ceil((s.mutlak + bi.sure) / 3) * 3, at = yon === 'ab' ? ht.b : ht.a; // 3 saatlik gruplar
         const grup = {};
         for (const x of alinan) {
           tasinan += x.n;
-          const k = x.d + '|' + x.k;
+          const k = ykey(x);
           if (grup[k]) { const g2 = grup[k]; const t = g2.n + x.n; g2.b = (g2.b * g2.n + x.b * x.n) / t; g2.due = (g2.due * g2.n + x.due * x.n) / t; g2.n = t; g2.nh += x.nh; g2.v += x.v; }
           else {
-            if (!ht._yIdx) { ht._yIdx = new Map(); for (const y of ht.yolda) ht._yIdx.set(y.varis + '|' + y.at + '|' + y.d + '|' + y.k, y); }
-            const eski = ht._yIdx.get(varis + '|' + at + '|' + x.d + '|' + x.k);
+            if (!ht._yIdx) { ht._yIdx = new Map(); for (const y of ht.yolda) ht._yIdx.set(y.varis + '|' + y.at + '|' + ykey(y), y); }
+            const eski = ht._yIdx.get(varis + '|' + at + '|' + ykey(x));
             if (eski) { const t = eski.n + x.n; eski.b = (eski.b * eski.n + x.b * x.n) / t; eski.due = (eski.due * eski.n + x.due * x.n) / t; eski.n = t; eski.nh += x.nh; eski.v += x.v; grup[k] = eski; }
-            else { x.varis = varis; x.at = at; grup[k] = x; ht.yolda.push(x); ht._yIdx.set(varis + '|' + at + '|' + x.d + '|' + x.k, x); }
+            else { x.varis = varis; x.at = at; grup[k] = x; ht.yolda.push(x); ht._yIdx.set(varis + '|' + at + '|' + ykey(x), x); }
           }
         }
       }
@@ -641,7 +661,7 @@
           const gec = s.mutlak > x.due;
           let v = x.v * gc;
           if (gec && x.k === 'a') v *= 0.5;
-          const tur = x.src === 'o' ? 'teslim' : x.src === 'p' ? 'teslim' : 'anlasma';
+          const tur = x.src === 'o' || x.src === 'p' ? 'teslim' : x.src === 'spot' ? 'spot' : 'anlasma';
           G.gelirEkle(s, tur, v);
           s.gunluk.teslim += x.n; s.ist.teslim += x.n; b.gunT += x.n; tes += x.n;
           if (gec) { s.gunluk.gec += x.n; b.gunG += x.n; }
@@ -672,7 +692,7 @@
     let kira = 0; for (const il of subeler) kira += G.subeKira(s, il); G.giderEkle(s, 'kira', kira / 24);
     const kpPrim = (G.KASKO[s.ayar.kaskoPaket] || G.KASKO.standart).prim;
     let sig = 0; for (const a of s.arac) sig += G.ARAC[a.tip].fiyat * (G.TRAFIK_SIGORTA + (a.kasko ? kpPrim : 0)); G.giderEkle(s, 'sigorta', sig / 24);
-    const saatGelir = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0) - gelirBas;
+    const saatGelir = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0) + (s.gunluk.gelir.spot || 0) - gelirBas;
     if (saatGelir > 0) G.giderEkle(s, 'yonetim', saatGelir * G.yonetimOran(s));
     const ysOran = (G.YUK_SIGORTA[s.ayar.yukSigorta] || G.YUK_SIGORTA.yok).oran; if (saatGelir > 0 && ysOran) G.giderEkle(s, 'sigorta', saatGelir * ysOran);
 
@@ -748,6 +768,8 @@
     s.gecmis.push(kayit); if (s.gecmis.length > 30) s.gecmis.shift();
     s.netSaatlik = (gelir - gider + yat) / 24;
     s.ist.enYuksekGun = Math.max(s.ist.enYuksekGun, kayit.net);
+    for (const h of s.hat) { h.dun = h.gun || { ab: 0, ba: 0, kap: 0 }; h.gun = { ab: 0, ba: 0, kap: 0 }; }
+    spotUret(s);
     for (const il in s.sube) { const b = s.sube[il]; b.dunT = b.gunT; b.dunG = b.gunG; b.dunGelen = b.gunGelen; b.gunT = 0; b.gunG = 0; b.gunGelen = 0; }
     // görev: zamanında teslim
     if (g.teslim > 50 && zamaninda >= 0.95) gorevIlerle(s, 'zamaninda', 1);
@@ -767,6 +789,35 @@
     basarimKontrol(s);
     bildir(s, 'gunsonu', `${s.gun - 1}. gün bitti`, kayit);
   }
+
+  // ---- Spot yük borsası: bir yönü boş giden hatlara dönüş yükü teklifleri ----
+  // Doluluk: bir yönde taşınan / o yöndeki kapasite
+  G.hatDoluluk = h => { const d = h.dun; if (!d || !d.kap) return null; return { ab: clamp(d.ab / d.kap, 0, 1), ba: clamp(d.ba / d.kap, 0, 1) }; };
+  function spotUret(s) {
+    s.spot = (s.spot || []).filter(x => x.son >= s.gun + 1);
+    if (s.seviye < 2) return;
+    for (const h of s.hat) {
+      const dl = G.hatDoluluk(h); if (!dl || !G.hattakiAraclar(s, h.id).length) continue;
+      const bos = dl.ab < dl.ba ? 'ab' : 'ba'; const az = Math.min(dl.ab, dl.ba), cok = Math.max(dl.ab, dl.ba);
+      if (az > 0.6 || cok - az < 0.25 || s.spot.some(x => x.hat === h.id) || R() > 0.5) continue;
+      const bosKap = (cok - az) * h.dun.kap;
+      const n = Math.max(20, Math.round(bosKap * rnd(0.3, 0.7) / 10) * 10);
+      const fiyat = Math.round((220 + 0.1 * h.km) * rnd(0.85, 1.35));
+      s.spot.push({ id: yeniId(s, 'spot'), hat: h.id, yon: bos, n, fiyat, son: s.gun + 1, firma: sec(G.FIRMA) });
+      if (s.spot.length >= 6) break;
+    }
+  }
+  G.spotUret = spotUret;
+  G.spotKabul = function (s, id) {
+    const x = (s.spot || []).find(z => z.id === id); if (!x) return 'Teklif kalmamış.';
+    const h = s.hat.find(z => z.id === x.hat); if (!h) { s.spot = s.spot.filter(z => z !== x); return 'Hat kapatılmış.'; }
+    const d = x.yon === 'ab' ? h.b : h.a; if (!s.sube[d] || s.sube[d].kurulum) return 'Varış şubesi açık değil.';
+    const q = x.yon === 'ab' ? h.qAB : h.qBA;
+    bucketEkle(q, { n: x.n, nh: 0, v: x.n * x.fiyat, b: s.mutlak, due: s.mutlak + 30 + h.km / 60 + 14, k: 's', src: 'spot', d }, hatAnahtar);
+    s.spot = s.spot.filter(z => z !== x); s.ist.spot = (s.ist.spot || 0) + 1;
+    return null;
+  };
+  G.spotRed = (s, id) => { s.spot = (s.spot || []).filter(z => z.id !== id); };
 
   function personelGunSonu(s) {
     const ayrilan = [];
@@ -1300,7 +1351,7 @@
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
   // ================== Kayıt doğrulama ve sürüm göçü ==================
-  G.KAYIT_SURUMU = 3;
+  G.KAYIT_SURUMU = 4;
   // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
   G.kayitHatasi = function (s) {
     if (!s || typeof s !== 'object') return 'nesne değil';
@@ -1345,6 +1396,11 @@
       s.ayar = Object.assign({}, s.ayar, { kaskoPaket: 'standart', yukSigorta: 'yok', rotaKar: true });
       (s.hat || []).forEach(h => { h.rota = h.rota || 'dengeli'; });
       (s.ikinciEl || []).forEach(x => { if (x.kusur === true) x.kusur = 'sasi'; else if (!x.kusur) x.kusur = null; x.don = x.don || {}; });
+    },
+    4: function (s) {
+      // Depo kapasitesi: mevcut şubeler, şube seviyesine uygun depo seviyesiyle başlar (oyuncu cezalandırılmaz)
+      Object.keys(s.sube || {}).forEach(il => { const b = s.sube[il]; b.depo = b.depo || Math.min(5, b.seviye || 1); });
+      s.spot = s.spot || [];
     }
   };
 
@@ -1366,6 +1422,7 @@
     if (!Number.isFinite(s.zaman.enIleri)) s.zaman.enIleri = Date.now();
     s.gem = Math.max(0, Math.floor(s.gem));
     s.boost = s.boost || { bitis: 0 };
+    s.spot = s.spot || []; Object.keys(s.sube).forEach(il => { s.sube[il].depo = s.sube[il].depo || 1; }); if (s.gunluk && s.gunluk.gelir) s.gunluk.gelir.spot = s.gunluk.gelir.spot || 0;
     s.bildirim = s.bildirim || []; s.etki = s.etki || []; s.kredi = s.kredi || []; s.yolLog = s.yolLog || [];
     s.hat.forEach(h => { h.yolda = h.yolda || []; h.qAB = h.qAB || []; h.qBA = h.qBA || []; });
     s.arac.forEach(a => { if ((a.yer.t === 's' && (!G.ARAC[a.tip].yerel || !s.sube[a.yer.il])) || (a.yer.t === 'h' && !s.hat.some(h => h.id === a.yer.id))) a.yer = { t: 'g' }; });

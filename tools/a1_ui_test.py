@@ -85,6 +85,40 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{out}/a1-ekspertiz.png')
     dokun('[data-a="ilanAlOnay"][data-x="9001"]', 'satın al'); time.sleep(0.4)
     kontrol('Kusuru bilinen araç alındı', S("G.S.arac.some(a => a.zayif && a.don.kam)"))
+    # --- Depo ---
+    kapat()
+    S("G.S.sube.ankara.dagQ.push({ n: 2500, nh: 0, v: 0, b: G.S.mutlak, due: G.S.mutlak + 30, k: 's', src: 'o', d: 'ankara' })")
+    dokun('#nav-ag', 'ağ'); dokun('[data-a="agSek"][data-x="sube"]', 'şubeler'); time.sleep(0.3)
+    pg.evaluate("() => G.UI_test = 1")
+    dokun('[data-a="ilAc"][data-x="ankara"]', 'ankara şube') or None
+    time.sleep(0.5)
+    sh = pg.text_content('#sheet') if pg.is_visible('#sheet') else ''
+    kontrol('Şube ekranında depo kartı', 'Depo · seviye' in sh, sh[:60])
+    kontrol('Depo doluyor uyarısı', 'Depo doluyor' in sh)
+    pg.screenshot(path=f'{out}/a1-depo.png')
+    d0 = S("G.S.sube.ankara.depo"); dokun('[data-a="depoYukselt"][data-x="ankara"]', 'depo yükselt')
+    kontrol('Depo yükseltildi', S("G.S.sube.ankara.depo") == d0 + 1)
+    dokun('[data-a="ayirimKur"][data-x="ankara"]', 'ayırım'); kontrol('Ayırım bandı kuruldu', S("G.S.sube.ankara.ayirim === true"))
+    kapat()
+    # --- Spot ---
+    S("(() => { const h = G.S.hat[0]; h.dun = { ab: 900, ba: 40, kap: 1000 }; G.S.spot = []; for (let i = 0; i < 40 && !G.S.spot.length; i++) G.spotUret(G.S); })()")
+    dokun('[data-a="agSek"][data-x="spot"]', 'spot sekmesi'); time.sleep(0.3)
+    kontrol('Spot sekmesinde teklif', 'Kabul et' in pg.inner_text('#main'))
+    pg.screenshot(path=f'{out}/a1-spot.png')
+    sid = S("G.S.spot[0] && G.S.spot[0].id")
+    dokun(f'[data-a="spotKabul"][data-x="{sid}"]', 'spot kabul')
+    kontrol('Spot kabul edildi', S("G.S.spot.length === 0") and S("G.hatBekleyen(G.S.hat[0]).ba > 0"))
+    # --- Hat doluluk ---
+    dokun('[data-a="agSek"][data-x="hat"]', 'hatlar'); dokun(f'[data-a="hatAc"][data-x="{hid}"]', 'hat'); time.sleep(0.5)
+    kontrol('Hat ekranında gidiş/dönüş doluluğu', 'Doluluk (dün)' in (pg.text_content('#sheet') or ''))
+    kapat()
+    # --- Çevrimdışı rapor ---
+    S("(() => { G.S.gecmis.push({ gun: 1, gelir: 500000, gider: 300000, net: 200000, teslim: 4000, gec: 200, kacan: 0, itibar: 50, detay: G.S.gunluk }); G.S.netSaatlik = 20000; G.S.sonAktif = Date.now() - 3 * 3600e3; G.S.sube.konya.kurulum = Date.now() - 1000; })()")
+    pg.evaluate("() => G.UI_devam()"); time.sleep(0.6)
+    md = pg.inner_text('#modal') if pg.is_visible('#modal.on') else ''
+    kontrol('Çevrimdışı rapor dökümü', 'Teslim edilen paket' in md and 'Zamanında teslim' in md and 'Gider' in md, md[:80])
+    kontrol('Çevrimdışı önemli gelişmeler (ruhsat)', 'ruhsatı çıktı' in md)
+    pg.screenshot(path=f'{out}/a1-cevrimdisi.png')
     b.close()
 print('\n'.join(notlar))
 print('HATALAR:'); print('\n'.join(hatalar) if hatalar else 'yok')

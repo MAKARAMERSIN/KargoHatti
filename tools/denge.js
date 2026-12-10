@@ -33,6 +33,14 @@ function bot(s, p, merkez) {
       else if (bos <= 0 && b.seviye < 5 && harca(G.subeYukseltMaliyet(s, x))) G.subeYukselt(s, x);
     }
   }
+  // Depo: %60 dolunca yükselt; büyük depoya ayırım bandı
+  for (const x of Object.keys(s.sube)) {
+    const b = s.sube[x]; const bek = G.subeBekleyen(s, x), dk = G.depoKap(s, x);
+    if (bek > dk * 0.6 && (b.depo || 1) < 5 && harca(G.depoYukseltMaliyet(s, x))) G.depoYukselt(s, x);
+    else if (bek > dk * 0.6 && !b.ayirim && (b.depo || 1) >= 2 && harca(G.ayirimMaliyet(s, x))) G.ayirimKur(s, x);
+  }
+  // Spot yük: aktif oyuncular kârlı olanları kabul eder
+  if (!p.oto) for (const x of (s.spot || []).slice()) if (x.fiyat >= 220) G.spotKabul(s, x.id);
   // Hat kapasitesi
   for (const h of s.hat) {
     const bi = G.hatBilgi(s, h), q = G.hatBekleyen(h);

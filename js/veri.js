@@ -152,6 +152,10 @@
     hassas: { ad: 'Hassas gönderiler', oran: 0.003, aciklama: 'Kırılabilir ve hassas gönderilerin hasar tazminatının %90\'ı karşılanır. Kaza ve hırsızlık kapsam dışı.' },
     tum: { ad: 'Tüm gönderiler', oran: 0.007, aciklama: 'Hasar, kazada yük kaybı ve kargo hırsızlığı tazminatlarının %90\'ı karşılanır.' }
   };
+  // Depo: şubede bekleyebilecek paket sınırı (seviye 1-5); ayırım bandı +%40
+  G.DEPO_KAP = [0, 3000, 7000, 15000, 30000, 55000];
+  G.DEPO_KAT = [0, 0, 1, 2.5, 5, 10];
+  G.AYIRIM = { taban: 1200000, kap: 1.4, minDepo: 2 };
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

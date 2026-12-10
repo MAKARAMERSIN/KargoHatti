@@ -16,6 +16,8 @@ function kontrol(s, an) {
   if (s.gem < 0) kaydet('negatif elmas', an + ' ' + s.gem);
   if (G.kurulumdakiler(s).length > G.ruhsatSlot(s)) kaydet('ruhsat sınırı aşıldı', an);
   if (s.arac.some(a => a.teslim && a.teslim < G.simdi() - 60e3 * 61)) kaydet('teslimatı geçmiş araç bekliyor', an);
+  for (const il in s.sube) { const d = s.sube[il].depo; if (!(d >= 1 && d <= 5)) kaydet('depo seviyesi bozuk', an); }
+  if ((s.spot || []).length > 6) kaydet('spot sınırı aşıldı', an);
   const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
   if (G.paraHata) { kaydet('reddedilen para işlemi', an + ' ' + G.paraHata); G.paraHata = 0; }
   if (!Number.isInteger(s.gem)) kaydet('elmas tam sayı değil', an + ' ' + s.gem);
@@ -37,6 +39,14 @@ function kontrol(s, an) {
 const EYLEM = {
   subeAc: s => G.subeAc(s, sec(G.ILLER).id),
   subeYukselt: s => G.subeYukselt(s, sec(Object.keys(s.sube))),
+  depoYukselt: s => G.depoYukselt(s, sec(Object.keys(s.sube))),
+  ayirimKur: s => G.ayirimKur(s, sec(Object.keys(s.sube))),
+  spotKabul: s => { if (s.spot && s.spot.length) G.spotKabul(s, sec(s.spot).id); },
+  spotRed: s => { if (s.spot && s.spot.length) G.spotRed(s, sec(s.spot).id); },
+  rota: s => { if (s.hat.length) sec(s.hat).rota = sec(['guvenli', 'dengeli', 'hizli']); },
+  donanim: s => { if (s.arac.length) G.donanimTak(s, sec(s.arac).id, sec(Object.keys(G.DONANIM))); },
+  kasko: s => { if (s.arac.length) G.kaskoAyarla(s, sec(s.arac).id, Math.random() < 0.6); },
+  ekspertiz: s => { if (s.ikinciEl.length) G.ekspertizYap(s, sec(s.ikinciEl).id); },
   merkez: s => G.merkezKur(s, sec(Object.keys(s.sube))),
   reklam: s => G.reklamVer(s, sec(Object.keys(s.sube))),
   hatKur: s => { const k = Object.keys(s.sube); return G.hatKur(s, sec(k), sec(k)); },

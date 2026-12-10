@@ -145,5 +145,51 @@ function olaySay(rota, donanim, saatSay) {
   test('Kargo hırsızlığı tazminatı sigortayla paylaşılır', s.gunluk.gider.tazminat > t0 && s.yolLog[0].yukSig > 0);
 }
 
+// ---- Depo kapasitesi ----
+{
+  const s = yeni();
+  test('Yeni şube depo seviyesi 1', s.sube.ankara.depo === 1 && G.depoKap(s, 'ankara') === 3000);
+  const eskiKap = G.subeKapasite; G.subeKapasite = () => 1e6; // yalnız depo etkisini ölç
+  s.sube.ankara.dagQ = [{ n: 2000, nh: 0, v: 0, b: 0, due: 9999, k: 's', src: 'o', d: 'ankara' }];
+  const k1 = G.kabulOrani(s, 'ankara');
+  test('Depo %70 altında kabul etkilenmez', k1 > 0.5, k1);
+  s.sube.ankara.dagQ[0].n = 2850; s.arac.forEach(a => { a.sofor = a.sofor; });
+  const k2 = G.kabulOrani(s, 'ankara');
+  test('Depo dolunca kabul düşer', k2 <= 0.2, k2);
+  const p0 = s.para; test('Depo yükseltilir', G.depoYukselt(s, 'ankara') === null && s.sube.ankara.depo === 2 && s.para < p0);
+  test('Depo büyüyünce kabul toparlanır', G.kabulOrani(s, 'ankara') > k2);
+  G.subeKapasite = eskiKap;
+  test('Ayırım bandı +%40', G.ayirimKur(s, 'ankara') === null && G.depoKap(s, 'ankara') === Math.round(7000 * 1.4));
+  test('Ayırım bandı ikinci kez kurulmaz', typeof G.ayirimKur(s, 'ankara') === 'string');
+  s.sube.ankara.depo = 5; test('Depo 5. seviyeden öteye geçmez', typeof G.depoYukselt(s, 'ankara') === 'string');
+  // Göç v4: mevcut şubeler seviyeleriyle eşit depo alır
+  const v3 = JSON.parse(JSON.stringify(s)); v3.v = 3; Object.values(v3.sube).forEach(b => { delete b.depo; b.seviye = 4; }); delete v3.spot;
+  G.kayitDuzelt(v3); test('Göç v4: depo = şube seviyesi', Object.values(v3.sube).every(b => b.depo === 4) && Array.isArray(v3.spot));
+}
+
+// ---- Boş dönüş ve spot yük ----
+{
+  const s = yeni(); G.subeAc(s, 'kirikkale'); saat += 6 * 3600e3; G.zamanlayiciKontrol(s);
+  const h = G.hatKur(s, 'ankara', 'kirikkale'); G.aracAl(s, 'kamyon', { t: 'h', id: h.id }, 2, true); saat += 3600e3; G.zamanlayiciKontrol(s);
+  for (let i = 0; i < 48; i++) G.ilerle(s, 1);
+  const dl = G.hatDoluluk(h);
+  test('Gidiş ve dönüş doluluğu ayrı ölçülür', dl && dl.ab >= 0 && dl.ba >= 0 && h.dun.kap > 0, dl);
+  // Yapay dengesizlik: bir yön dolu, öbürü boş
+  h.dun = { ab: 900, ba: 50, kap: 1000 }; s.spot = [];
+  let n = 0; for (let i = 0; i < 40 && !s.spot.length; i++) { G.spotUret(s); n++; }
+  test('Boş dönen hatta spot teklif oluşur', s.spot.length === 1 && s.spot[0].yon === 'ba', s.spot);
+  const x = s.spot[0]; const q0 = G.hatBekleyen(h).ba;
+  test('Spot kabul edilince hat kuyruğuna girer', G.spotKabul(s, x.id) === null && G.hatBekleyen(h).ba >= q0 + x.n - 1 && !s.spot.length);
+  // Teslimde spot geliri ayrı kalemde
+  const g0 = s.gunluk.gelir.spot || 0; for (let i = 0; i < 72; i++) G.ilerle(s, 1);
+  const spotTop = s.gecmis.reduce((t, k) => t + (k.detay.gelir.spot || 0), 0) + (s.gunluk.gelir.spot || 0) - g0;
+  test('Spot yük teslim edilince gelir yazılır', spotTop > 0, spotTop);
+  h.dun = { ab: 500, ba: 480, kap: 1000 }; s.spot = []; for (let i = 0; i < 20; i++) G.spotUret(s);
+  test('Dengeli hatta spot teklif çıkmaz', s.spot.length === 0);
+  h.dun = { ab: 900, ba: 50, kap: 1000 }; s.spot = []; for (let i = 0; i < 40 && !s.spot.length; i++) G.spotUret(s);
+  const sid = s.spot[0] && s.spot[0].id; s.gun += 3; G.spotUret(s);
+  test('Süresi geçen spot teklif silinir', !s.spot.some(z => z.id === sid));
+}
+
 console.log(`A1 testleri: ${gecen} geçti, ${kalan} kaldı`);
 if (hatalar.length) { hatalar.forEach(h => console.log(' ✗ ' + h)); process.exit(1); }

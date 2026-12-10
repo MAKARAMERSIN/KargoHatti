@@ -33,7 +33,7 @@
       baslangicEkrani();
       if (G.Depo.durum === 'bozuk') setTimeout(() => modal(`<div class="buyuk">⚠️</div><h2>Kayıt okunamadı</h2><p>Önceki kaydın ve yedeği açılamadı. Bozuk kopya cihazda ayrıca saklandı; silinmedi. Destek için bize yazabilirsin.</p><div class="btnler"><a class="btn ikincil" href="${DESTEK}">Destek</a><button class="btn" data-a="modalKapat">Tamam</button></div>`), 300);
     }
-    G.UygulamaOlaylari(duraklat, devam);
+    G.UygulamaOlaylari(duraklat, devam); G.UI_devam = devam;
     document.addEventListener('click', tikla);
     document.addEventListener('pointerdown', () => { UI.dokunma = performance.now(); }, true);
     document.addEventListener('scroll', () => { UI.dokunma = performance.now(); }, true);
@@ -380,6 +380,16 @@
 
   // ---- İl / şube detayı ----
   function ilAc(il) { UI.secIl = il; haritaGuncelle(); sheetAc(() => ilSheet(il), { canli: true }); }
+  function depoKart(il) {
+    const b = S.sube[il]; const dk = G.depoKap(S, il); const bek = G.subeBekleyen(S, il); const d = b.depo || 1;
+    const ym = G.depoYukseltMaliyet(S, il), am = G.ayirimMaliyet(S, il); const oran = dk ? bek / dk : 0;
+    return `<div class="kart"><div class="ksat"><div class="kik">🏭</div><div class="kb"><b>Depo · seviye ${d}${b.ayirim ? ' · ayırım bandı' : ''}</b><div class="kucuk">${N(bek)} / ${N(dk)} paket. Depo %70'i aşınca yeni sipariş kabulü düşer.</div></div></div>
+      ${cubuk(Math.min(1, oran), oran > 0.7 ? 'var(--bad)' : oran > 0.5 ? 'var(--warn)' : 'var(--ok)')}
+      <div class="btnler" style="margin-top:8px">
+        <button class="btn ikincil ${d >= 5 || S.para < ym ? 'kapali' : ''}" data-a="depoYukselt" data-x="${il}">${d >= 5 ? 'Depo en üst seviyede' : `Depo ${d + 1}. seviye (${N(G.DEPO_KAP[d + 1] * (b.ayirim ? G.AYIRIM.kap : 1))}) · ${P(ym)}`}</button>
+        ${b.ayirim ? '' : `<button class="btn ikincil ${d < G.AYIRIM.minDepo || S.para < am ? 'kapali' : ''}" data-a="ayirimKur" data-x="${il}">Ayırım bandı +%40 · ${P(am)}</button>`}
+      </div>${!b.ayirim && d < G.AYIRIM.minDepo ? `<div class="kucuk" style="margin-top:4px">Ayırım bandı depo ${G.AYIRIM.minDepo}. seviyede kurulabilir.</div>` : ''}</div>`;
+  }
   function ilSheet(il) {
     const i = G.IL[il]; const b = S.sube[il];
     if (!b) {
@@ -419,7 +429,8 @@
         <div class="ist"><span class="kucuk">Araç / park</span><b>${ar.length} / ${sinir}</b></div>
         <div class="ist"><span class="kucuk">Kira</span><b>${P(G.subeKira(S, il))}/gün</b></div>
       </div>
-      ${!b.kurulum && G.kabulOrani(S, il) < 0.95 ? `<div class="kart" style="border-color:#7a4a0d"><b class="warn">Kapasite yetmiyor</b><div class="kucuk">Yeni siparişlerin ${yuzde(1 - G.kabulOrani(S, il))}'i kaçıyor. Araç ekle ya da şubeyi yükselt.</div></div>` : ''}
+      ${depoKart(il)}
+      ${!b.kurulum && G.kabulOrani(S, il) < 0.95 ? `<div class="kart" style="border-color:#7a4a0d"><b class="warn">${bek > G.depoKap(S, il) * 0.7 ? 'Depo doluyor' : 'Kapasite yetmiyor'}</b><div class="kucuk">Yeni siparişlerin ${yuzde(1 - G.kabulOrani(S, il))}'i kaçıyor. ${bek > G.depoKap(S, il) * 0.7 ? 'Depoyu büyüt ya da dağıtım için araç ekle.' : 'Araç ekle ya da şubeyi yükselt.'}</div></div>` : ''}
       ${b.reklamBitis > S.gun ? `<div class="kucuk ok" style="margin:6px 2px">📣 Reklam kampanyası ${b.reklamBitis - S.gun} gün daha sürecek (+%25 talep).</div>` : ''}
       <div class="btnler" style="margin-top:8px">
         <button class="btn" data-a="aracAlAc" data-x="s:${il}">＋ Araç al</button>
@@ -700,7 +711,8 @@
       <button class="${UI.ag === 'sube' ? 'on' : ''}" data-a="agSek" data-x="sube">Şubeler (${G.subeSayisi(S)})</button>
       <button class="${UI.ag === 'hat' ? 'on' : ''}" data-a="agSek" data-x="hat">Hatlar (${S.hat.length})</button>
       <button class="${UI.ag === 'anlasma' ? 'on' : ''}" data-a="agSek" data-x="anlasma">Anlaşmalar${S.teklif.length ? `<span class="rozet">${S.teklif.length}</span>` : ''}</button>
-    </div>` + (UI.ag === 'sube' ? subeListe() : UI.ag === 'hat' ? hatListe() : anlasmaListe());
+      <button class="${UI.ag === 'spot' ? 'on' : ''}" data-a="agSek" data-x="spot">Spot${(S.spot || []).length ? `<span class="rozet">${S.spot.length}</span>` : ''}</button>
+    </div>` + (UI.ag === 'sube' ? subeListe() : UI.ag === 'hat' ? hatListe() : UI.ag === 'spot' ? spotListe() : anlasmaListe());
   }
   function subeListe() {
     const ts = G.taseronPayi(S);
@@ -747,6 +759,16 @@
         ${subeler.filter(x => x !== UI.hatA).sort((x, y) => G.km(UI.hatA, x) - G.km(UI.hatA, y)).map(x => { const var_ = S.hat.some(h => (h.a === UI.hatA && h.b === x) || (h.b === UI.hatA && h.a === x)); const m = G.hatKurmaMaliyet(S, UI.hatA, x); return `<div class="kart"><div class="ksat"><div class="kb"><b>${esc(ilAd(x))}</b><div class="kucuk">${N(G.km(UI.hatA, x))} km${var_ ? ' · zaten bağlı' : ''}</div></div><button class="btn ${var_ || S.para < m ? 'kapali' : ''}" style="min-height:36px;padding:7px 12px" data-a="hatKur" data-x="${x}">${P(m)}</button></div></div>`; }).join('') || '<p class="kucuk">Hat kurmak için başka bir şube aç.</p>'}`
     };
   }
+  function hatDolulukKart(h) {
+    const dl = G.hatDoluluk(h); if (!dl) return '<div class="kart kucuk">Gidiş ve dönüş doluluğu ilk gün sonunda görünür.</div>';
+    const ar = G.hattakiAraclar(S, h.id); const d = h.dun;
+    const gider = ar.reduce((t, a) => { const x = G.ARAC[a.tip]; const p = a.sofor && S.per.find(z => z.id === a.sofor); return t + x.yakitKm * G.aracHatHiz(S, a, h) * 24 * 0.6 + (p ? p.maas : 0); }, 0);
+    const tasinan = d.ab + d.ba; const birim = tasinan ? gider / tasinan : 0;
+    const satir = (ad, v) => `<div style="margin:6px 0"><div class="ksat kucuk"><span style="flex:1">${ad}</span><b style="color:var(--ink)">${yuzde(v)}</b></div>${cubuk(v, v < 0.35 ? 'var(--warn)' : 'var(--ok)')}</div>`;
+    return `<div class="kart"><b>Doluluk (dün)</b>
+      ${satir(`${esc(ilAd(h.a))} → ${esc(ilAd(h.b))}`, dl.ab)}${satir(`${esc(ilAd(h.b))} → ${esc(ilAd(h.a))}`, dl.ba)}
+      <div class="kucuk">Taşınan ${N(tasinan)} paket · paket başına yaklaşık yol maliyeti ${P(birim)}${Math.min(dl.ab, dl.ba) < 0.35 && Math.max(dl.ab, dl.ba) > 0.5 ? ' · <span class="warn">Bir yön boş dönüyor; spot yük teklifleri bu hatta gelebilir.</span>' : ''}</div></div>`;
+  }
   function rotaPolitikaKart(h) {
     const etkin = G.etkinRota(S, h); const secili = G.ROTA[h.rota] ? h.rota : 'dengeli';
     return `<div class="kart"><b>Rota politikası</b>
@@ -770,6 +792,7 @@
         <div class="ist"><span class="kucuk">${esc(ilAd(h.b))} → sırada</span><b class="${q.ba > bi.gunlukKap * 0.5 ? 'warn' : ''}">${N(q.ba)}</b></div>
       </div>
       ${(S.sube[h.a].merkez || S.sube[h.b].merkez) ? '<p class="kucuk ok">Aktarma merkezi sayesinde bu hattın kapasitesi %35 fazla.</p>' : ''}
+      ${hatDolulukKart(h)}
       ${rotaPolitikaKart(h)}
       <div class="btnler" style="margin-top:10px"><button class="btn" data-a="aracAlAc" data-x="h:${h.id}">＋ Bu hatta araç al</button></div>
       ${tasinabilir.length ? `<select data-c="hattaTasi" data-x="${h.id}" style="margin-top:8px"><option value="">Mevcut bir aracı bu hatta taşı…</option>${tasinabilir.map(a => `<option value="${a.id}">${esc(a.plaka)} · ${G.ARAC[a.tip].ad} · ${esc(yerAd(S, a.yer))}</option>`).join('')}</select>` : ''}
@@ -777,6 +800,12 @@
       ${ar.map(aracKart).join('') || '<p class="kucuk warn">Bu hatta araç yok; paketler taşınamıyor ve taşerona gidiyor.</p>'}
       <button class="btn tehlike tam" style="margin-top:12px" data-a="hatKapat" data-x="${h.id}">Hattı kapat</button>`
     };
+  }
+  function spotListe() {
+    const l = S.spot || [];
+    return `<p class="kucuk" style="margin:0 2px 10px">Bir yönü boş giden hatlarına başka firmalar dönüş yükü teklif eder. Teklifler ertesi gün biter. Kabul etmek zorunda değilsin: dolu bir hatta ek yük kuyruğu uzatır.</p>
+      ${l.map(x => { const h = S.hat.find(z => z.id === x.hat); if (!h) return ''; const [a, b] = x.yon === 'ab' ? [h.a, h.b] : [h.b, h.a]; const q = G.hatBekleyen(h)[x.yon]; const kap = G.hatBilgi(S, h).gunlukKap; return `<div class="kart"><div class="ksat"><div class="kik">📦</div><div class="kb"><b>${esc(x.firma)}</b><div class="kucuk">${esc(ilAd(a))} → ${esc(ilAd(b))} · ${N(x.n)} paket · ${P(x.fiyat)}/paket</div><div class="kucuk">Bu yönde sırada ${N(q)} paket · hattın günlük kapasitesi ${N(kap)}</div></div><b class="ok">${P(x.n * x.fiyat)}</b></div>
+        <div class="btnler" style="margin-top:8px"><button class="btn ikincil" data-a="spotRed" data-x="${x.id}">Geç</button><button class="btn" data-a="spotKabul" data-x="${x.id}">Kabul et</button></div></div>`; }).join('') || `<div class="kart kucuk">${S.seviye < 2 ? 'Spot yük borsası hatlarla birlikte seviye 2\'de açılır.' : 'Şu an teklif yok. Bir yönü boş dönen hat olduğunda teklifler gün sonunda gelir.'}</div>`}`;
   }
   function anlasmaListe() {
     if (S.seviye < 3) return `<div class="kart"><b>🔒 Kurumsal anlaşmalar seviye 3'te açılır</b><p class="kucuk">E-ticaret firmaları sana her gün garanti gönderi verir. Zamanında teslim hedefini tutturursan prim alırsın.</p></div>`;
@@ -823,7 +852,7 @@
     const g = S.gunluk; const gelir = Object.values(g.gelir).reduce((a, b) => a + b, 0);
     const gider = Object.entries(g.gider).reduce((a, [k, v]) => a + (k === 'yatirim' ? 0 : v), 0);
     const dun = S.gecmis[S.gecmis.length - 1];
-    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yatirim: 'Yatırım', diger2: 'Diğer' };
+    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yatirim: 'Yatırım', diger2: 'Diğer' };
     const lim = G.krediLimit(S); const borc = S.kredi.reduce((t, k) => t + k.kalan, 0);
     return `<h2>Finans</h2>
       <div class="kart"><div class="izgara">
@@ -1260,6 +1289,12 @@
     const acar = G.SEVIYE_ACAR[sv];
     modal(`<div class="buyuk">⭐</div><h2>Seviye ${sv}!</h2><p>+5 💎 · Şube sınırı artık ${G.maxSube(S)}.</p>${acar ? `<div class="kart" style="text-align:left"><b>Yeni açılanlar</b><div class="kucuk">${esc(acar)}</div></div>` : ''}<button class="btn tam" data-a="modalKapat">Süper</button>`);
   }
+  // Çevrimdışı dönemin dökümü: son tam günün oranlarıyla ölçeklenir (büyük olaylar çevrimdışı tetiklenmez)
+  function cevrimdisiRapor(kazanc) {
+    const k = S.gecmis[S.gecmis.length - 1]; if (!k || !(k.net > 0)) return null;
+    const r = kazanc / k.net;
+    return { teslim: Math.round(k.teslim * r), zaman: k.teslim ? 1 - k.gec / k.teslim : 1, gelir: Math.round(k.gelir * r), gider: Math.round(k.gelir * r - kazanc) };
+  }
   function cevrimdisiKontrol() {
     if (!S || !S.sonAktif || UI.modalAcik) return;
     const simdi = Date.now(); const z = G.saatKontrol(S, simdi);
@@ -1272,12 +1307,19 @@
       return;
     }
     if (gecen < 180 || !(S.netSaatlik > 0)) return;
+    UI.cevrimdisiOlay = Object.keys(S.sube).filter(il => S.sube[il].kurulum && S.sube[il].kurulum <= simdi).map(il => `${ilAd(il)} şubesinin ruhsatı çıktı, şube açıldı.`);
+    const gelenArac = S.arac.filter(a => a.teslim && a.teslim <= simdi).length; if (gelenArac) UI.cevrimdisiOlay.push(`${gelenArac} yeni araç teslim edildi.`);
+    G.zamanlayiciKontrol(S);
     const tavan = (G.patronAktif(S) ? 12 : 8) * 3600;
     const sn = Math.min(gecen, tavan);
     const kazanc = Math.round(S.netSaatlik * sn / 240 / 100) * 100;
     if (kazanc < 1000) return;
     UI.cevrimdisi = kazanc;
-    modal(`<div class="buyuk">💰</div><h2>Sen yokken</h2><p>${sure(sn * 1000)} boyunca ekibin çalıştı ve <b class="ok">${P(kazanc)}</b> kazandı.${gecen > tavan ? `<br><span class="kucuk">Çevrimdışı kazanç en fazla ${tavan / 3600} saat birikir.</span>` : ''}</p>
+    const r = cevrimdisiRapor(kazanc);
+    modal(`<div class="buyuk">💰</div><h2>Sen yokken</h2><p>${sure(sn * 1000)} boyunca ekibin çalıştı.${gecen > tavan ? `<br><span class="kucuk">Çevrimdışı kazanç en fazla ${tavan / 3600} saat birikir.</span>` : ''}</p>
+      ${r ? `<div class="kart liste" style="text-align:left"><div class="sat"><span>Teslim edilen paket</span><b>${N(r.teslim)}</b></div><div class="sat"><span>Zamanında teslim</span><b>${yuzde(r.zaman)}</b></div><div class="sat"><span>Gelir</span><b class="ok">${P(r.gelir)}</b></div><div class="sat"><span>Gider</span><b class="bad">-${P(r.gider)}</b></div><div class="sat"><span>Net kazanç</span><b class="ok">${P(kazanc)}</b></div></div>` : `<p>Net kazanç: <b class="ok">${P(kazanc)}</b></p>`}
+      ${UI.cevrimdisiOlay && UI.cevrimdisiOlay.length ? `<div class="kart" style="text-align:left"><b>Önemli gelişmeler</b>${UI.cevrimdisiOlay.map(m => `<div class="kucuk" style="margin-top:4px">• ${esc(m)}</div>`).join('')}</div>` : ''}
+      ${(S.spot || []).length || S.teklif.length ? `<p class="kucuk">${S.teklif.length ? `${S.teklif.length} kurumsal teklif` : ''}${S.teklif.length && (S.spot || []).length ? ' ve ' : ''}${(S.spot || []).length ? `${S.spot.length} spot yük teklifi` : ''} seni bekliyor.</p>` : ''}
       <div class="btnler"><button class="btn ikincil" data-a="cevrimdisiAl" data-x="1">Topla</button><button class="btn reklam" data-a="reklamOdul" data-x="cevrim">📺 2 katını al</button></div>`);
   }
   function olaySheet() {
@@ -1493,6 +1535,10 @@
       case 'donanimTak': { const [aid, k] = x.split(':'); if (!hata(G.donanimTak(S, +aid, k))) { G.Ses('para'); toast(`${G.DONANIM[k].ad} takıldı.`, 'basari'); kaydet(); sheetYenile(); } break; }
       case 'donanimToplu': { const r = G.topluDonanim(S, x); if (r.n) { G.Ses('para'); toast(`${r.n} araca ${G.DONANIM[x].ad} takıldı · ${P(r.top)}`, 'basari'); kaydet(); } else hata('Kasada yeterli para yok.'); sheetYenile(); break; }
       case 'ekspertiz': { const r = G.ekspertizYap(S, +x); if (typeof r === 'string') { hata(r); break; } toast(r.kusur ? `Ekspertiz: ${G.KUSUR[r.kusur]}. Satıcı indirim yaptı.` : 'Ekspertiz temiz: gizli kusur yok.', r.kusur ? 'uyari' : 'basari'); kaydet(); sheetYenile(); break; }
+      case 'depoYukselt': if (!hata(G.depoYukselt(S, x))) { G.Ses('para'); toast('Depo büyütüldü.', 'basari'); kaydet(); sheetYenile(); } break;
+      case 'ayirimKur': if (!hata(G.ayirimKur(S, x))) { G.Ses('para'); toast('Ayırım bandı kuruldu: depo kapasitesi %40 arttı.', 'basari'); kaydet(); sheetYenile(); } break;
+      case 'spotKabul': if (!hata(G.spotKabul(S, +x))) { G.Ses('para'); toast('Spot yük kabul edildi; hat kuyruğuna eklendi.', 'basari'); kaydet(); ekranYenile(true); } break;
+      case 'spotRed': G.spotRed(S, +x); ekranYenile(true); break;
       case 'reklamOdul': await reklamOdul(x); break;
       // Görevler
       case 'gorevler': sheetAc(gorevSheet, { canli: true }); break;
