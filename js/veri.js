@@ -156,6 +156,15 @@
   G.DEPO_KAP = [0, 3000, 7000, 15000, 30000, 55000];
   G.DEPO_KAT = [0, 0, 1, 2.5, 5, 10];
   G.AYIRIM = { taban: 1200000, kap: 1.4, minDepo: 2 };
+  // Rakip şirketler (oyuncuyla aynı ekonomik kurallar: gelirleri pazar paylarından, giderleri şubelerinden)
+  G.RAKIP_TANIM = [
+    { id: 'yildirim', ad: 'Yıldırım Kargo', renk: '#ef4444', strateji: 'ucuz', fiyat: 0.88, kalite: 52, marka: 62, kasa: 60e6,
+      bas: { istanbul: 3, ankara: 2, izmir: 2, bursa: 1, antalya: 1, adana: 1, konya: 1, gaziantep: 1 }, aciklama: 'Ucuz fiyatla her yerde. Hızla büyür ama hizmet kalitesi düşük.' },
+    { id: 'anadolu', ad: 'Anadolu Ekspres', renk: '#22c55e', strateji: 'bolgesel', bolge: ['ic-anadolu', 'karadeniz'], fiyat: 1.0, kalite: 66, marka: 55, kasa: 40e6,
+      bas: { ankara: 2, kayseri: 2, konya: 1, samsun: 2, trabzon: 1, sivas: 1, eskisehir: 1 }, aciklama: 'İç Anadolu ve Karadeniz\'de güçlü bölgesel firma.' },
+    { id: 'prestij', ad: 'Prestij Lojistik', renk: '#a78bfa', strateji: 'kalite', fiyat: 1.14, kalite: 82, marka: 70, kasa: 80e6,
+      bas: { istanbul: 3, ankara: 2, izmir: 2, antalya: 1, bursa: 1, kocaeli: 1 }, aciklama: 'Pahalı ama güvenilir. Büyük şehirlerde kurumsal müşterileri hedefler.' }
+  ];
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

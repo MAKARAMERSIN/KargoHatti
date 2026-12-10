@@ -18,6 +18,7 @@ function kontrol(s, an) {
   if (s.arac.some(a => a.teslim && a.teslim < G.simdi() - 60e3 * 61)) kaydet('teslimatı geçmiş araç bekliyor', an);
   for (const il in s.sube) { const d = s.sube[il].depo; if (!(d >= 1 && d <= 5)) kaydet('depo seviyesi bozuk', an); }
   if ((s.spot || []).length > 6) kaydet('spot sınırı aşıldı', an);
+  for (const r of s.rakip || []) { if (!Number.isFinite(r.kasa) || Object.values(r.sube).some(g => !(g >= 1 && g <= 3))) kaydet('rakip verisi bozuk', an + ' ' + r.id); }
   const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
   if (G.paraHata) { kaydet('reddedilen para işlemi', an + ' ' + G.paraHata); G.paraHata = 0; }
   if (!Number.isInteger(s.gem)) kaydet('elmas tam sayı değil', an + ' ' + s.gem);

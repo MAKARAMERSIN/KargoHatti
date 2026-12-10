@@ -100,7 +100,7 @@
       para: G.BASLANGIC_PARA, gem: 20, xp: 0, seviye: 1, itibar: 55,
       gun: 1, saat: 8, mutlak: 8, kalanSaat: 0,
       sube: {}, hat: [], arac: [], per: [], aday: [], ikinciEl: [],
-      anlasma: [], teklif: [], spot: [], etki: [], bekleyenOlay: null, olayGecmis: {},
+      anlasma: [], teklif: [], spot: [], rakip: null, etki: [], bekleyenOlay: null, olayGecmis: {},
       gorev: null, basarim: {}, kredi: [],
       ist: { teslim: 0, gelir: 0, anlasma: 0, partner: 0, enYuksekGun: 0 },
       gunluk: null, gecmis: [], netSaatlik: 0,
@@ -122,6 +122,7 @@
     ata(s, k1, pv); ata(s, k2, mt);
     gunlukSifirla(s);
     adayYenile(s); ikinciElYenile(s); gorevUret(s);
+    rakipKur(s);
     yonlendirmeKur(s);
     return s;
   };
@@ -258,9 +259,83 @@
     const bolge = G.IL[il].region;
     if (Object.keys(s.sube).some(x => s.sube[x].merkez && G.IL[x].region === bolge)) d *= 1.1;
     d *= etkiCarpan(s, 'talep', il);
+    d *= G.rakipTalepCarpan(s, il);
     return d;
   }
   G.gunlukTalep = gunlukTalep;
+
+  // ================== Rakip şirketler ==================
+  // Pazar payı modeli: her ilde oyuncunun ve rakiplerin "çekim gücü" oranlanır.
+  // Oyuncunun talebi payıyla ölçeklenir: payı %60 civarındayken eski talep korunur (dengeyi bozmamak için).
+  const rakipFiyat = (s, r, il) => r.fiyat * (r.kampanya && r.kampanya.bitis > s.gun && r.kampanya.bolge === G.IL[il].region ? 0.9 : 1);
+  G.rakipFiyat = rakipFiyat;
+  function rakipGuc(s, r, il) { const g = r.sube && r.sube[il]; if (!g || r.iflas) return 0; return 0.45 * g * (r.marka / 50) * Math.pow(1 / rakipFiyat(s, r, il), 1.5); }
+  function oyuncuGuc(s, il) {
+    const b = s.sube[il]; if (!b || b.kurulum) return 0;
+    return (0.6 + 0.15 * b.seviye) * (s.itibar / 50) * Math.pow(1 / G.fiyatCarpan(s), 1.5) * (b.reklamBitis > s.gun ? 1.25 : 1);
+  }
+  // İldeki pazar payları: { oyuncu, rakipId: pay ... }
+  G.pazarPay = function (s, il) {
+    const o = oyuncuGuc(s, il); const p = { oyuncu: o }; let top = o;
+    for (const r of s.rakip || []) { const g = rakipGuc(s, r, il); if (g > 0) { p[r.id] = g; top += g; } }
+    if (top <= 0) return { oyuncu: 0 };
+    for (const k in p) p[k] /= top;
+    return p;
+  };
+  G.rakipTalepCarpan = function (s, il) {
+    if (!s.rakip || !s.rakip.length) return 1;
+    const pay = G.pazarPay(s, il).oyuncu;
+    return clamp(0.7 + 0.5 * pay, 0.5, 1.15);
+  };
+  function rakipKur(s) {
+    s.rakip = G.RAKIP_TANIM.map(d => ({ id: d.id, ad: d.ad, renk: d.renk, strateji: d.strateji, bolge: d.bolge || null, fiyat: d.fiyat, temelFiyat: d.fiyat, kalite: d.kalite, marka: d.marka, kasa: d.kasa, sube: Object.assign({}, d.bas), gecmis: [], kampanya: null, iflas: false, kriz: 0 }));
+  }
+  G.rakipKur = rakipKur;
+  const rakipIlGelir = (s, r, il) => { const g = r.sube[il]; return g * 260000 * Math.pow(popOlcek(il), 0.6) * (G.pazarPay(s, il)[r.id] || 0) * rakipFiyat(s, r, il); };
+  const rakipIlGider = (s, r, il) => r.sube[il] * 95000 * Math.pow(popOlcek(il), 0.6);
+  G.rakipSubeMaliyet = (s, r, il) => Math.round(2.4e6 * Math.pow(popOlcek(il), 0.6) * (1 + 0.04 * Object.keys(r.sube).length));
+  function rakipGunSonu(s) {
+    for (const r of s.rakip || []) {
+      if (r.iflas) continue;
+      let gelir = 0, gider = 0;
+      for (const il in r.sube) { gelir += rakipIlGelir(s, r, il); gider += rakipIlGider(s, r, il); }
+      const net = gelir - gider; r.kasa += net; r.sonNet = net;
+      r.gecmis.push(Math.round(net)); if (r.gecmis.length > 14) r.gecmis.shift();
+      // marka kaliteye doğru yavaş kayar
+      r.marka = clamp(r.marka + (r.kalite - r.marka) * 0.01, 10, 95);
+      // fiyat kampanyası biter
+      if (r.kampanya && r.kampanya.bitis <= s.gun) r.kampanya = null;
+      // finansal kriz: kasa eksiye düştü
+      if (r.kasa < 0) {
+        r.kriz++;
+        const zayif = Object.keys(r.sube).sort((a, b) => rakipIlGelir(s, r, a) - rakipIlGider(s, r, a) - (rakipIlGelir(s, r, b) - rakipIlGider(s, r, b)))[0];
+        if (zayif) { r.kasa += G.rakipSubeMaliyet(s, r, zayif) * 0.3; if (r.sube[zayif] > 1) r.sube[zayif]--; else delete r.sube[zayif]; }
+        r.marka = clamp(r.marka - 1.5, 10, 95);
+        if (r.kriz === 1) bildir(s, 'bilgi', `📉 ${r.ad} mali sıkıntıda: şube kapatıyor.`);
+        if (!Object.keys(r.sube).length || r.kasa < -80e6) { r.iflas = true; r.sube = {}; bildir(s, 'bilgi', `🏳️ ${r.ad} iflas etti! Müşterileri pazara dağıldı.`); }
+        continue;
+      }
+      r.kriz = 0;
+      // büyüme: güçlendir ya da yeni il
+      // Büyüme yavaş ve kasaya bağlı: günde en fazla bir hamle, olasılıkla
+      const yatir = r.kasa * (r.strateji === 'ucuz' ? 0.5 : 0.35);
+      const bolgeDolu = r.strateji === 'bolgesel' && G.ILLER.every(i => !r.bolge.includes(i.region) || r.sube[i.id]);
+      const adaylar = G.ILLER.filter(i => !r.sube[i.id] && (r.strateji !== 'bolgesel' || bolgeDolu || r.bolge.includes(i.region)));
+      const yeni = adaylar.sort((a, b) => b.pop - a.pop)[Math.floor(R() * Math.min(6, adaylar.length))];
+      const hamle = R();
+      if (yeni && hamle < 0.14) { const m = G.rakipSubeMaliyet(s, r, yeni.id); if (yatir > m) { r.kasa -= m; r.sube[yeni.id] = 1; } }
+      else if (hamle < 0.3) {
+        const guclen = Object.keys(r.sube).filter(il => r.sube[il] < 3).sort((a, b) => rakipIlGelir(s, r, b) / r.sube[b] - rakipIlGelir(s, r, a) / r.sube[a])[0];
+        if (guclen) { const m = G.rakipSubeMaliyet(s, r, guclen) * 0.6; if (yatir > m) { r.kasa -= m; r.sube[guclen]++; } }
+      }
+      // fiyat saldırısı: oyuncunun güçlü olduğu bölgede indirim kampanyası
+      if (!r.kampanya && R() < 0.04) {
+        const ortak = Object.keys(r.sube).filter(il => s.sube[il] && (G.pazarPay(s, il).oyuncu || 0) > (G.pazarPay(s, il)[r.id] || 0));
+        if (ortak.length) { const bolge = G.IL[sec(ortak)].region; r.kampanya = { bolge, bitis: s.gun + rint(5, 10) }; bildir(s, 'uyari', `🏷️ ${r.ad} ${G.BOLGE[bolge] || bolge} bölgesinde %10 indirim kampanyası başlattı!`); }
+      }
+    }
+  }
+  G.rakipGunSonu = rakipGunSonu;
 
   // Depo kapasitesi: şubede aynı anda bekleyebilecek paket sayısı
   G.depoKap = (s, il) => { const b = s.sube[il]; if (!b) return 0; return Math.round(G.DEPO_KAP[b.depo || 1] * (b.ayirim ? G.AYIRIM.kap : 1)); };
@@ -768,6 +843,7 @@
     s.gecmis.push(kayit); if (s.gecmis.length > 30) s.gecmis.shift();
     s.netSaatlik = (gelir - gider + yat) / 24;
     s.ist.enYuksekGun = Math.max(s.ist.enYuksekGun, kayit.net);
+    rakipGunSonu(s);
     for (const h of s.hat) { h.dun = h.gun || { ab: 0, ba: 0, kap: 0 }; h.gun = { ab: 0, ba: 0, kap: 0 }; }
     spotUret(s);
     for (const il in s.sube) { const b = s.sube[il]; b.dunT = b.gunT; b.dunG = b.gunG; b.dunGelen = b.gunGelen; b.gunT = 0; b.gunG = 0; b.gunGelen = 0; }
@@ -1351,7 +1427,7 @@
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
   // ================== Kayıt doğrulama ve sürüm göçü ==================
-  G.KAYIT_SURUMU = 4;
+  G.KAYIT_SURUMU = 5;
   // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
   G.kayitHatasi = function (s) {
     if (!s || typeof s !== 'object') return 'nesne değil';
@@ -1401,7 +1477,8 @@
       // Depo kapasitesi: mevcut şubeler, şube seviyesine uygun depo seviyesiyle başlar (oyuncu cezalandırılmaz)
       Object.keys(s.sube || {}).forEach(il => { const b = s.sube[il]; b.depo = b.depo || Math.min(5, b.seviye || 1); });
       s.spot = s.spot || [];
-    }
+    },
+    5: function (s) { if (!s.rakip) rakipKur(s); }
   };
 
   // Kayıt sürümü yükseltme / eksik alan tamamlama

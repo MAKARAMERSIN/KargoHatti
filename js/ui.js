@@ -390,6 +390,46 @@
         ${b.ayirim ? '' : `<button class="btn ikincil ${d < G.AYIRIM.minDepo || S.para < am ? 'kapali' : ''}" data-a="ayirimKur" data-x="${il}">Ayırım bandı +%40 · ${P(am)}</button>`}
       </div>${!b.ayirim && d < G.AYIRIM.minDepo ? `<div class="kucuk" style="margin-top:4px">Ayırım bandı depo ${G.AYIRIM.minDepo}. seviyede kurulabilir.</div>` : ''}</div>`;
   }
+  // ================== Pazar ve rakipler ==================
+  function pazarKart(il, acik) {
+    const rk = (S.rakip || []).filter(r => !r.iflas && r.sube[il]);
+    if (!rk.length) return `<div class="kart kucuk">🏁 Bu ilde rakip kargo şirketi yok${acik ? '; pazar senin.' : '. Erken gelen pazarı alır.'}</div>`;
+    const p = G.pazarPay(S, il);
+    const satir = (ad, renk, v, ek) => `<div style="margin:6px 0"><div class="ksat kucuk"><span style="flex:1"><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${renk};margin-right:6px"></span>${ad}${ek || ''}</span><b style="color:var(--ink)">${yuzde(v)}</b></div>${cubuk(v, renk)}</div>`;
+    return `<div class="kart"><b>Pazar payı</b>
+      ${acik ? satir('Sen', 'var(--acc)', p.oyuncu || 0) : ''}
+      ${rk.map(r => satir(esc(r.ad), r.renk, p[r.id] || 0, ` · ${'●'.repeat(r.sube[il])}${G.rakipFiyat(S, r, il) < r.fiyat ? ' · <span class="warn">indirimde</span>' : ''}`)).join('')}
+      <div class="kucuk" style="margin-top:4px">${acik ? `Pazar payın talebini belirler. Artırmak için: şubeyi yükselt, reklam ver, itibarını koru ya da fiyatı düşür.` : `Şube açarsan bu şirketlerle paylaşırsın; ilk günlerde payın düşük olur.`}</div></div>`;
+  }
+  // Türkiye geneli pazar payı: illerin nüfusuyla ağırlıklı
+  function genelPay() {
+    const top = { oyuncu: 0 }; let w = 0;
+    for (const i of G.ILLER) { const p = G.pazarPay(S, i.id); const pw = i.pop; let toplam = 0; for (const k in p) { top[k] = (top[k] || 0) + p[k] * pw; toplam += p[k]; } w += toplam > 0 ? pw : 0; }
+    for (const k in top) top[k] /= Math.max(1, w);
+    return top;
+  }
+  function rakipSheet() {
+    const gp = genelPay(); const rk = S.rakip || [];
+    const sat = (ad, renk, v) => `<div style="margin:6px 0"><div class="ksat kucuk"><span style="flex:1"><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${renk};margin-right:6px"></span>${ad}</span><b style="color:var(--ink)">${yuzde(v)}</b></div>${cubuk(v, renk)}</div>`;
+    return {
+      baslik: '📊 Pazar ve rakipler',
+      html: `<div class="kart"><b>Türkiye geneli pazar payı</b><div class="kucuk">Rakiplerin ya da senin bulunduğu illerin nüfusuyla ağırlıklı.</div>
+          ${sat(esc(S.sirket), 'var(--acc)', gp.oyuncu || 0)}${rk.filter(r => !r.iflas).map(r => sat(esc(r.ad), r.renk, gp[r.id] || 0)).join('')}</div>
+        ${rk.map(r => { const iller = Object.keys(r.sube); const ortak = iller.filter(il => S.sube[il]).length; const trend = r.gecmis.length ? r.gecmis.slice(-7).reduce((a, b) => a + b, 0) / Math.min(7, r.gecmis.length) : 0; return `<div class="kart" style="border-left:4px solid ${r.renk}">
+          <div class="ksat"><div class="kb"><b>${esc(r.ad)}</b> ${r.iflas ? '<span class="etiket bad">İflas etti</span>' : r.kriz ? '<span class="etiket bad">Mali sıkıntıda</span>' : ''}<div class="kucuk">${esc((G.RAKIP_TANIM.find(d => d.id === r.id) || {}).aciklama || '')}</div></div></div>
+          ${r.iflas ? '' : `<div class="izgara" style="margin-top:8px">
+            <div class="ist"><span class="kucuk">İl sayısı</span><b>${iller.length}</b></div>
+            <div class="ist"><span class="kucuk">Seninle ortak il</span><b>${ortak}</b></div>
+            <div class="ist"><span class="kucuk">Marka değeri</span><b>${Math.round(r.marka)}</b></div>
+            <div class="ist"><span class="kucuk">Fiyat seviyesi</span><b>${r.fiyat < 0.95 ? 'Ucuz' : r.fiyat > 1.05 ? 'Pahalı' : 'Orta'}</b></div>
+            <div class="ist"><span class="kucuk">Hizmet kalitesi</span><b>${r.kalite}</b></div>
+            <div class="ist"><span class="kucuk">Günlük kâr (tahmini)</span>${r.gecmis.length ? `<b class="${trend >= 0 ? 'ok' : 'bad'}">${P(trend)}</b>` : '<b>—</b>'}</div>
+          </div>
+          ${r.kampanya ? `<div class="kucuk warn" style="margin-top:6px">🏷️ ${G.BOLGE[r.kampanya.bolge]} bölgesinde %10 indirim kampanyası · ${r.kampanya.bitis - S.gun} gün kaldı</div>` : ''}`}
+        </div>`; }).join('')}
+        <p class="kucuk">Rakipler senin gibi kazanır, harcar ve büyür; kâr edemezlerse şube kapatır, sonunda iflas edebilirler. Bir ilde güçlüysen sana karşı indirim kampanyası başlatabilirler.</p>`
+    };
+  }
   function ilSheet(il) {
     const i = G.IL[il]; const b = S.sube[il];
     if (!b) {
@@ -405,6 +445,7 @@
           <div class="ist"><span class="kucuk">Bölge</span><b>${G.BOLGE[i.region]}</b></div>
           <div class="ist"><span class="kucuk">En yakın şuben</span><b>${en ? N(G.km(en, il)) + ' km' : '-'}</b></div>
         </div>
+        ${pazarKart(il, false)}
         <p class="kucuk">Şube açınca bu şehirdeki gönderileri sen toplarsın ve diğer şehirlerden gelen paketleri sen dağıtırsın. Hatla bağlarsan taşerona giden payı da kendin kazanırsın.</p>
         ${doluluk ? `<div class="kart"><b>Şube sınırı dolu</b><div class="kucuk">Seviye ${S.seviye}'de en fazla ${G.maxSube(S)} şube. Seviye atladıkça sınır 2 artar.</div></div>` : ''}
         <div class="kart liste"><div class="sat"><span>Ruhsat süresi</span><b>${sure(G.ruhsatSure(S, il))}</b></div><div class="sat"><span>Süren ruhsat başvuruları</span><b class="${slotDolu ? 'warn' : ''}">${G.kurulumdakiler(S).length} / ${G.ruhsatSlot(S)}</b></div></div>
@@ -430,6 +471,7 @@
         <div class="ist"><span class="kucuk">Kira</span><b>${P(G.subeKira(S, il))}/gün</b></div>
       </div>
       ${depoKart(il)}
+      ${b.kurulum ? '' : pazarKart(il, true)}
       ${!b.kurulum && G.kabulOrani(S, il) < 0.95 ? `<div class="kart" style="border-color:#7a4a0d"><b class="warn">${bek > G.depoKap(S, il) * 0.7 ? 'Depo doluyor' : 'Kapasite yetmiyor'}</b><div class="kucuk">Yeni siparişlerin ${yuzde(1 - G.kabulOrani(S, il))}'i kaçıyor. ${bek > G.depoKap(S, il) * 0.7 ? 'Depoyu büyüt ya da dağıtım için araç ekle.' : 'Araç ekle ya da şubeyi yükselt.'}</div></div>` : ''}
       ${b.reklamBitis > S.gun ? `<div class="kucuk ok" style="margin:6px 2px">📣 Reklam kampanyası ${b.reklamBitis - S.gun} gün daha sürecek (+%25 talep).</div>` : ''}
       <div class="btnler" style="margin-top:8px">
@@ -717,7 +759,7 @@
   function subeListe() {
     const ts = G.taseronPayi(S);
     const sub = Object.keys(S.sube).sort((a, b) => (G.subeBekleyen(S, b) / Math.max(1, G.subeKapasite(S, b))) - (G.subeBekleyen(S, a) / Math.max(1, G.subeKapasite(S, a))));
-    return `<div class="kart"><div class="izgara">
+    return `<button class="btn ikincil tam" style="margin-bottom:10px" data-a="rakipAc">📊 Pazar ve rakipler · payın ${yuzde(genelPay().oyuncu || 0)}</button><div class="kart"><div class="izgara">
         <div class="ist"><span class="kucuk">Şube</span><b>${G.subeSayisi(S)} / ${G.maxSube(S)}</b></div>
         <div class="ist"><span class="kucuk">İtibar</span><b class="${S.itibar >= 70 ? 'ok' : S.itibar < 40 ? 'bad' : ''}">${Math.round(S.itibar)}/100</b></div>
         <div class="ist"><span class="kucuk">Taşerondaki pay</span><b class="${ts > 0.7 ? 'warn' : ''}">${yuzde(ts)}</b></div>
@@ -1539,6 +1581,7 @@
       case 'ayirimKur': if (!hata(G.ayirimKur(S, x))) { G.Ses('para'); toast('Ayırım bandı kuruldu: depo kapasitesi %40 arttı.', 'basari'); kaydet(); sheetYenile(); } break;
       case 'spotKabul': if (!hata(G.spotKabul(S, +x))) { G.Ses('para'); toast('Spot yük kabul edildi; hat kuyruğuna eklendi.', 'basari'); kaydet(); ekranYenile(true); } break;
       case 'spotRed': G.spotRed(S, +x); ekranYenile(true); break;
+      case 'rakipAc': sheetAc(rakipSheet, { canli: true }); break;
       case 'reklamOdul': await reklamOdul(x); break;
       // Görevler
       case 'gorevler': sheetAc(gorevSheet, { canli: true }); break;
