@@ -18,6 +18,10 @@ function kontrol(s, an) {
   if (s.arac.some(a => a.teslim && a.teslim < G.simdi() - 60e3 * 61)) kaydet('teslimatı geçmiş araç bekliyor', an);
   for (const il in s.sube) { const d = s.sube[il].depo; if (!(d >= 1 && d <= 5)) kaydet('depo seviyesi bozuk', an); }
   if ((s.spot || []).length > 6) kaydet('spot sınırı aşıldı', an);
+  if (s.arac.some(a => a.yer.t === 'a' && !(s.tahsis || []).some(x => x.id === a.yer.id && x.aktif))) kaydet('sahipsiz tahsisli araç', an);
+  if ((s.tahsis || []).some(x => x.aktif && G.tahsisliAraclar(s, x.id).length !== x.adet)) kaydet('tahsis araç sayısı tutarsız', an);
+  if ((s.ihale || []).length > 2) kaydet('ihale sınırı aşıldı', an);
+  if (s.anlasma.some(a => !(a.paket >= 0) || !(a.fiyat > 0))) kaydet('anlaşma verisi bozuk', an);
   for (const r of s.rakip || []) { if (!Number.isFinite(r.kasa) || Object.values(r.sube).some(g => !(g >= 1 && g <= 3))) kaydet('rakip verisi bozuk', an + ' ' + r.id); }
   const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
   if (G.paraHata) { kaydet('reddedilen para işlemi', an + ' ' + G.paraHata); G.paraHata = 0; }
@@ -43,6 +47,11 @@ const EYLEM = {
   depoYukselt: s => G.depoYukselt(s, sec(Object.keys(s.sube))),
   ayirimKur: s => G.ayirimKur(s, sec(Object.keys(s.sube))),
   spotKabul: s => { if (s.spot && s.spot.length) G.spotKabul(s, sec(s.spot).id); },
+  tahsisKabul: s => { const l = (s.tahsis || []).filter(x => !x.aktif); if (l.length) G.tahsisKabul(s, sec(l).id); },
+  tahsisIptal: s => { const l = (s.tahsis || []).filter(x => x.aktif); if (l.length) G.tahsisIptal(s, sec(l).id); },
+  tahsisUret: s => G.tahsisUret(s),
+  ihaleUret: s => { s.prestij.puan = Math.max(s.prestij.puan || 0, 300); G.ihaleUret(s); },
+  ihaleTeklif: s => { const l = s.ihale || []; if (l.length) { const x = sec(l); G.ihaleTeklif(s, x.id, Math.round(x.referans * (0.7 + Math.random() * 0.6))); } },
   spotRed: s => { if (s.spot && s.spot.length) G.spotRed(s, sec(s.spot).id); },
   rota: s => { if (s.hat.length) sec(s.hat).rota = sec(['guvenli', 'dengeli', 'hizli']); },
   donanim: s => { if (s.arac.length) G.donanimTak(s, sec(s.arac).id, sec(Object.keys(G.DONANIM))); },

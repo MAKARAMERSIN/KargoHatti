@@ -72,6 +72,9 @@ function bot(s, p, merkez) {
   if (p.oto) s.ayar.otoBakim = true; else G.topluBakim(s, 45);
   if (s.bekleyenOlay) G.olaySec(s, 0);
   for (const t of s.teklif.slice()) G.teklifKabul(s, t.id);
+  // İhaleler: piyasanın %8 altında teklif; kiralama: garajda yeterli araç varsa kabul
+  if (!p.oto) for (const x of (s.ihale || [])) if (!x.teklif) G.ihaleTeklif(s, x.id, Math.round(x.referans * 0.92));
+  if (!p.oto) for (const x of (s.tahsis || []).filter(z => !z.aktif)) if (G.tahsisUygun(s, x).filter(a => a.yer.t === 'g').length >= x.adet) G.tahsisKabul(s, x.id);
   if (s.gorev) s.gorev.liste.forEach(g => G.gorevAl(s, g.id));
   Object.keys(s.basarim).forEach(id => G.basarimAl(s, id));
   s.bildirim = [];

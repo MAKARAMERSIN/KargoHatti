@@ -11,7 +11,7 @@
   // Günlük ödül hakkı: yeni bir takvim günü olmalı ve cihaz saati geri alınmamış olmalı.
   const gunlukHak = son => G.saatGuvenilir(S) && (!son || bugunTarih() > son);
   const ilAd = il => G.IL[il] ? G.IL[il].name : il;
-  const yerAd = (s, y) => y.t === 'g' ? 'Garajda (boşta)' : y.t === 's' ? ilAd(y.il) + ' şubesi' : (() => { const h = s.hat.find(x => x.id === y.id); return h ? ilAd(h.a) + ' ⇄ ' + ilAd(h.b) + ' hattı' : 'Hat'; })();
+  const yerAd = (s, y) => y.t === 'a' ? (() => { const x = (s.tahsis || []).find(z => z.id === y.id); return (x ? x.firma : 'Firma') + ' kiralamasında'; })() : y.t === 'g' ? 'Garajda (boşta)' : y.t === 's' ? ilAd(y.il) + ' şubesi' : (() => { const h = s.hat.find(x => x.id === y.id); return h ? ilAd(h.a) + ' ⇄ ' + ilAd(h.b) + ' hattı' : 'Hat'; })();
   const sure = ms => { const d = Math.max(0, Math.round(ms / 1000)); const sa = Math.floor(d / 3600), dk = Math.floor(d % 3600 / 60), sn = d % 60; return sa ? `${sa} sa ${dk} dk` : `${dk}:${String(sn).padStart(2, '0')}`; };
   const yuzde = x => '%' + Math.round(x * 100);
 
@@ -623,6 +623,7 @@
     };
   }
   function aracSimdi(a) {
+    if (a.yer.t === 'a') return `<b>Kiralamada</b><div class="kucuk">${esc(yerAd(S, a.yer))}. Firma adına çalışıyor; ağında kullanılamaz.</div>`;
     if (a.yer.t === 'g') return '<b>Garajda</b><div class="kucuk">Çalışmıyor. Bir şubeye ya da hatta taşı.</div>';
     if (!a.sofor) return '<b class="warn">Şoför bekliyor</b><div class="kucuk">Şoför atanana kadar çalışmaz.</div>';
     if (a.ariza > 0) return `<b class="bad">Tamirde</b><div class="kucuk">${Math.ceil(a.ariza)} saat sonra yola çıkar.</div>`;
@@ -867,14 +868,61 @@
   }
   function anlasmaListe() {
     if (S.seviye < 3) return `<div class="kart"><b>🔒 Kurumsal anlaşmalar seviye 3'te açılır</b><p class="kucuk">E-ticaret firmaları sana her gün garanti gönderi verir. Zamanında teslim hedefini tutturursan prim alırsın.</p></div>`;
-    return `<p class="kucuk">Aynı anda en fazla ${G.maxAnlasma(S)} anlaşma yürütebilirsin. Hedefin altında kalırsan günlük ceza kesilir.</p>
+    return `${ihaleBolum()}${tahsisBolum()}<p class="kucuk">Aynı anda en fazla ${G.maxAnlasma(S)} anlaşma yürütebilirsin (ihale sözleşmeleri bu sınıra sayılmaz). Hedefin altında kalırsan günlük ceza kesilir.</p>
       <h3>Aktif (${S.anlasma.length})</h3>
-      ${S.anlasma.map(a => { const oran = a.topT ? 1 - a.topG / a.topT : 1; return `<div class="kart"><div class="ksat"><div class="kik">${(G.KARGO_TUR[a.tur] || G.KARGO_TUR.normal).ikon}</div><div class="kb"><b>${esc(a.firma)}</b><div class="kucuk">${esc(ilAd(a.il))} · ${N(a.paket)} paket/gün · ${P(a.fiyat)}/paket</div><div class="kucuk">Zamanında: <span class="${oran >= a.sla ? 'ok' : 'bad'}">${yuzde(oran)}</span> (hedef ${yuzde(a.sla)}) · ${a.kalan} gün kaldı</div></div></div></div>`; }).join('') || '<p class="kucuk">Aktif anlaşma yok.</p>'}
+      ${S.anlasma.map(a => { const oran = a.topT ? 1 - a.topG / a.topT : 1; return `<div class="kart"><div class="ksat"><div class="kik">${(G.KARGO_TUR[a.tur] || G.KARGO_TUR.normal).ikon}</div><div class="kb"><b>${esc(a.firma)}</b>${a.ihale ? ' <span class="etiket acc">🏆 İhale</span>' : ''}<div class="kucuk">${esc(ilAd(a.il))} · ${N(a.paket)} paket/gün · ${P(a.fiyat)}/paket</div><div class="kucuk">Zamanında: <span class="${oran >= a.sla ? 'ok' : 'bad'}">${yuzde(oran)}</span> (hedef ${yuzde(a.sla)}) · ${a.kalan} gün kaldı</div></div></div></div>`; }).join('') || '<p class="kucuk">Aktif anlaşma yok.</p>'}
       <h3>Teklifler (${S.teklif.length})</h3>
       ${S.teklif.map(t => { const kt = G.KARGO_TUR[t.tur] || G.KARGO_TUR.normal; const kilit = (S.prestij.puan || 0) < kt.prestij; const eksik = kt.gerek && !G.subedekiAraclar(S, t.il).some(a => a.don && a.don[kt.gerek]); return `<div class="kart"><b>${esc(t.firma)}</b> <span class="etiket">${esc(ilAd(t.il))}</span> <span class="etiket ${t.tur && t.tur !== 'normal' ? 'acc' : ''}">${kt.ikon} ${kt.ad}</span>${t.tur && t.tur !== 'normal' ? `<div class="kucuk" style="margin-top:4px">${kt.aciklama}</div>` : ''}${kilit ? `<div class="kucuk warn" style="margin-top:4px">🔒 ${kt.prestij} prestij gerekir (şu an ${S.prestij.puan}).</div>` : eksik ? `<div class="kucuk warn" style="margin-top:4px">🧊 ${esc(ilAd(t.il))} şubesindeki bir araca ${G.DONANIM[kt.gerek].ad.toLowerCase()} takmalısın.</div>` : ''}
         <div class="liste" style="margin-top:6px"><div class="sat"><span>Günlük gönderi</span><b>${N(t.paket)}</b></div><div class="sat"><span>Paket başı</span><b>${P(t.fiyat)}</b></div><div class="sat"><span>Süre</span><b>${t.sure} gün</b></div><div class="sat"><span>Zamanında teslim hedefi</span><b>${yuzde(t.sla)}</b></div><div class="sat"><span>Hedef tutmazsa günlük ceza</span><b class="bad">${P(t.ceza)}</b></div><div class="sat"><span>Bitişte prim</span><b class="ok">${P(t.bonus)}</b></div></div>
         <div class="btnler" style="margin-top:8px"><button class="btn ikincil" data-a="teklifRed" data-x="${t.id}">Reddet</button><button class="btn" data-a="teklifKabul" data-x="${t.id}">Kabul et</button></div>
         <div class="kucuk" style="margin-top:4px">Teklif ${t.son - S.gun + 1} gün geçerli.</div></div>`; }).join('') || '<p class="kucuk">Şu an teklif yok. Yeni teklifler gün sonlarında gelir.</p>'}`;
+  }
+
+  // ================== İhaleler ==================
+  const IHALE_ADIM = [-15, -8, 0, 8, 15];
+  function ihaleBolum() {
+    const pr = (S.prestij && S.prestij.puan) || 0;
+    if (pr < G.IHALE_PRESTIJ) return `<div class="kart"><b>🔒 İhaleler ${G.IHALE_PRESTIJ} prestijde açılır</b><p class="kucuk">Büyük firmalar birkaç şehri kapsayan uzun sözleşmeleri ihaleye çıkarır. Şu an prestijin ${Math.round(pr)}.</p></div>`;
+    const l = S.ihale || [];
+    UI.ihaleAdim = UI.ihaleAdim || {};
+    return `<h3>🏆 İhaleler (${l.length})</h3>` + (l.map(x => {
+      const kt = G.KARGO_TUR[x.tur] || G.KARGO_TUR.normal;
+      const adim = x.teklif ? null : (UI.ihaleAdim[x.id] != null ? UI.ihaleAdim[x.id] : 0);
+      const fiyat = x.teklif || Math.round(x.referans * (1 + adim / 100));
+      const sans = G.ihaleSans(S, x, fiyat);
+      const kapsam = x.iller.map(il => `${!S.sube[il] ? '✗' : S.sube[il].kurulum ? '⏳' : '✓'} ${esc(ilAd(il))}`).join(' · ');
+      return `<div class="kart"><b>${esc(x.firma)}</b> <span class="etiket">${esc(x.sektor)}</span> <span class="etiket ${x.tur !== 'normal' ? 'acc' : ''}">${kt.ikon} ${kt.ad}</span>
+        <div class="kucuk" style="margin-top:4px">${kapsam}</div><div class="kucuk">✓ şuben var · ⏳ şube açılıyor · ✗ şuben yok (o şehrin gönderileri sözleşmeye girmez, puanını düşürür)</div>
+        <div class="liste" style="margin-top:6px"><div class="sat"><span>Toplam günlük gönderi</span><b>${N(x.paket)}</b></div><div class="sat"><span>Süre</span><b>${x.sure} gün</b></div><div class="sat"><span>Piyasa paket fiyatı</span><b>${P(x.referans)}</b></div><div class="sat"><span>Katılan rakip</span><b>${x.rakipler.length}</b></div></div>
+        ${x.teklif ? `<div class="kucuk" style="margin-top:6px">Teklifin: <b>${P(x.teklif)}</b>/paket · Tahmini kazanma şansı <b>${yuzde(sans)}</b>. Sonuç ${x.son - S.gun + 1} gün sonra açıklanır.</div>`
+        : `<div class="kucuk" style="margin-top:8px">Paket başı teklifin: <b>${P(fiyat)}</b> · Tahmini kazanma şansı <b class="${sans >= 0.5 ? 'ok' : sans >= 0.25 ? 'warn' : 'bad'}">${yuzde(sans)}</b></div>
+          <div style="margin-top:6px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px">${IHALE_ADIM.map(a => `<button class="btn ${a === adim ? '' : 'ikincil'}" style="padding:8px 0;min-width:0;font-size:14px" data-a="ihaleAdim" data-x="${x.id}|${a}">${a > 0 ? '+' : ''}${a}%</button>`).join('')}</div>
+          <div class="btnler" style="margin-top:6px"><button class="btn" data-a="ihaleTeklif" data-x="${x.id}|${fiyat}">Teklif ver</button></div>
+          <div class="kucuk" style="margin-top:4px">Düşük fiyat şansı artırır ama kârı azaltır. Prestij ve şehir kapsamı da puanı etkiler. Son başvuru ${x.son - S.gun + 1} gün.</div>`}</div>`;
+    }).join('') || '<p class="kucuk">Açık ihale yok. Yeni ihaleler birkaç günde bir çıkar.</p>');
+  }
+  // ================== Araç kiralama (tahsisli) ==================
+  function tahsisBolum() {
+    if (S.seviye < 3) return '';
+    const l = S.tahsis || [];
+    const aktif = l.filter(x => x.aktif), teklif = l.filter(x => !x.aktif);
+    const kart = x => {
+      const ad = G.ARAC[x.tip].ad;
+      if (x.aktif) {
+        const ar = G.tahsisliAraclar(S, x.id);
+        return `<div class="kart"><b>${esc(x.firma)}</b> <span class="etiket">🚚 Kiralama</span><div class="kucuk">${x.adet} × ${esc(ad)} · ${P(x.gunluk)}/araç/gün · ${x.kalan} gün kaldı</div>
+          <div class="kucuk">Araçlar: ${ar.map(a => esc(a.ad || ad)).join(', ')}${x.eksikGun ? ` · <span class="bad">${x.eksikGun} gün eksik çalıştı</span>` : ''}</div>
+          <div class="btnler" style="margin-top:6px"><button class="btn ikincil" data-a="tahsisIptal" data-x="${x.id}">Erken bitir (${P(x.cayma)} cayma)</button></div></div>`;
+      }
+      const uygun = G.tahsisUygun(S, x).length;
+      return `<div class="kart"><b>${esc(x.firma)}</b> <span class="etiket">🚚 Araç kiralama</span>${x.gerek ? ` <span class="etiket acc">${G.DONANIM[x.gerek].ad} gerekli</span>` : ''}
+        <div class="liste" style="margin-top:6px"><div class="sat"><span>İstenen</span><b>${x.adet} × ${esc(ad)}</b></div><div class="sat"><span>Araç başı günlük</span><b>${P(x.gunluk)}</b></div><div class="sat"><span>Süre</span><b>${x.sure} gün</b></div><div class="sat"><span>Toplam (prim hariç)</span><b>${P(x.gunluk * x.adet * x.sure)}</b></div><div class="sat"><span>Sorunsuz biterse prim</span><b class="ok">${P(x.bonus)}</b></div><div class="sat"><span>Erken bitirme cezası</span><b class="bad">${P(x.cayma)}</b></div></div>
+        <div class="kucuk" style="margin-top:4px">Yakıt firmadan, şoför maaşı ve aşınma senden. Araçlar bu sürede ağında çalışmaz. Uygun aracın: <b class="${uygun >= x.adet ? 'ok' : 'bad'}">${uygun}/${x.adet}</b> (önce garajdakiler seçilir).</div>
+        <div class="btnler" style="margin-top:8px"><button class="btn ikincil" data-a="tahsisRed" data-x="${x.id}">Reddet</button><button class="btn" data-a="tahsisKabul" data-x="${x.id}" ${uygun >= x.adet ? '' : 'disabled'}>Kabul et</button></div>
+        <div class="kucuk" style="margin-top:4px">Teklif ${x.son - S.gun + 1} gün geçerli.</div></div>`;
+    };
+    if (!l.length) return '';
+    return `<h3>🚚 Araç kiralama (${l.length})</h3>${aktif.map(kart).join('')}${teklif.map(kart).join('')}`;
   }
 
   // ================== Finans ==================
@@ -910,7 +958,7 @@
     const g = S.gunluk; const gelir = Object.values(g.gelir).reduce((a, b) => a + b, 0);
     const gider = Object.entries(g.gider).reduce((a, [k, v]) => a + (k === 'yatirim' ? 0 : v), 0);
     const dun = S.gecmis[S.gecmis.length - 1];
-    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yatirim: 'Yatırım', diger2: 'Diğer' };
+    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', tahsis: 'Araç kiralama', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yatirim: 'Yatırım', diger2: 'Diğer' };
     const lim = G.krediLimit(S); const borc = S.kredi.reduce((t, k) => t + k.kalan, 0);
     return `<h2>Finans</h2>
       <div class="kart"><div class="izgara">
@@ -1512,7 +1560,7 @@
       case 'topluBakim': { const r = G.topluBakim(S, 60); if (r.n) toast(`${r.n} araca bakım yapıldı · ${P(r.toplam)}`, 'basari'); else hata('Bakım için kasada para yok.'); ekranYenile(true); if (UI.sheet) sheetYenile(); break; }
       case 'kaplamaAta': { const [id, k] = x.split(':'); const ar = S.arac.find(z => z.id === +id); if (ar) ar.kaplama = k; sheetYenile(); break; }
       case 'yenile': if (await onay('Bu araç satılıp yerine aynı tipte sıfır araç alınacak. Onaylıyor musun?', 'Değiştir')) { if (!hata(G.yenile(S, +x))) { toast('Araç yenilendi.', 'basari'); sheetYenile(); } } break;
-      case 'aracSat': { const ar = S.arac.find(z => z.id === +x); if (ar && await onay(`${ar.plaka} ${P(G.aracDeger(ar))} karşılığında satılsın mı?`, 'Sat', true)) { G.aracSat(S, +x); toast('Araç satıldı.'); sheetKapat(); UI.haritaImza = ''; } break; }
+      case 'aracSat': { const ar = S.arac.find(z => z.id === +x); if (ar && ar.yer.t === 'a') { hata('Bu araç kiralamada. Önce anlaşmayı bitir.'); break; } if (ar && await onay(`${ar.plaka} ${P(G.aracDeger(ar))} karşılığında satılsın mı?`, 'Sat', true)) { G.aracSat(S, +x); toast('Araç satıldı.'); sheetKapat(); UI.haritaImza = ''; } break; }
       case 'topluIseAl': { const n = G.topluIseAl(S); toast(n ? `${n} kişi işe alındı ve araçlara atandı.` : 'Boştaki çalışanlar araçlara atandı.', 'basari'); if (UI.sheet) sheetYenile(); ekranYenile(true); break; }
       case 'ustalar': G.ustalariYerlestir(S); toast('En hızlı kuryeler en yoğun şubelere yerleştirildi.', 'basari'); ekranYenile(true); break;
       case 'zamHerkes': if (await onay(`Herkesin maaşına %5 zam yapılsın mı? Günlük maaş gideri ${P(S.per.reduce((t, p) => t + p.maas, 0) * 0.05)} artar.`, 'Zam yap')) { G.zamYap(S, null, 0.05); toast('Herkese %5 zam yapıldı.', 'basari'); ekranYenile(true); } break;
@@ -1529,6 +1577,11 @@
       case 'hatKur': { const h = G.hatKur(S, UI.hatA, x); if (typeof h === 'string') { hata(h); break; } G.Ses('para'); toast('Hat kuruldu! Şimdi hatta bir kamyonet koy.', 'basari'); UI.haritaImza = ''; sheetAc(() => hatSheet(h.id), { canli: true }); kaydet(); break; }
       case 'hatAc': sheetAc(() => hatSheet(+x), { canli: true }); break;
       case 'hatKapat': if (await onay('Hat kapatılsın mı? Hattaki araçlar garaja çekilir (oradan başka bir hatta taşıyabilirsin), sıradaki paketler taşerona devredilir.', 'Kapat', true)) { G.hatKapat(S, +x); sheetKapat(); UI.haritaImza = ''; } break;
+      case 'ihaleAdim': { const [i, a] = x.split('|'); UI.ihaleAdim = UI.ihaleAdim || {}; UI.ihaleAdim[+i] = +a; ekranYenile(true); break; }
+      case 'ihaleTeklif': { const [i, f] = x.split('|'); if (!hata(G.ihaleTeklif(S, +i, +f))) { toast('Teklif verildi. Sonuç son başvuru günü açıklanır.', 'basari'); ekranYenile(true); } break; }
+      case 'tahsisKabul': if (!hata(G.tahsisKabul(S, +x))) { toast('Kiralama başladı! Araçlar firmaya teslim edildi. 🚚', 'basari'); ekranYenile(true); } break;
+      case 'tahsisRed': G.tahsisReddet(S, +x); ekranYenile(true); break;
+      case 'tahsisIptal': if (await onay('Anlaşmayı erken bitirirsen cayma bedeli ödersin ve itibarın düşer. Emin misin?', 'Bitir', true)) { if (!hata(G.tahsisIptal(S, +x))) ekranYenile(true); } break;
       case 'teklifKabul': if (!hata(G.teklifKabul(S, +x))) { toast('Anlaşma imzalandı! 🤝', 'basari'); ekranYenile(true); } break;
       case 'teklifRed': G.teklifReddet(S, +x); ekranYenile(true); break;
       // Finans

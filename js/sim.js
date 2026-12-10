@@ -100,7 +100,7 @@
       para: G.BASLANGIC_PARA, gem: 20, xp: 0, seviye: 1, itibar: 55,
       gun: 1, saat: 8, mutlak: 8, kalanSaat: 0,
       sube: {}, hat: [], arac: [], per: [], aday: [], ikinciEl: [],
-      anlasma: [], teklif: [], spot: [], rakip: null, prestij: { puan: 0 }, etki: [], bekleyenOlay: null, olayGecmis: {},
+      anlasma: [], teklif: [], spot: [], tahsis: [], ihale: [], rakip: null, prestij: { puan: 0 }, etki: [], bekleyenOlay: null, olayGecmis: {},
       gorev: null, basarim: {}, kredi: [],
       ist: { teslim: 0, gelir: 0, anlasma: 0, partner: 0, enYuksekGun: 0 },
       gunluk: null, gecmis: [], netSaatlik: 0,
@@ -144,7 +144,7 @@
 
   function gunlukSifirla(s) {
     s.gunluk = {
-      gelir: { teslim: 0, partner: 0, anlasma: 0, spot: 0, diger: 0 },
+      gelir: { teslim: 0, partner: 0, anlasma: 0, spot: 0, tahsis: 0, diger: 0 },
       gider: { maas: 0, yakit: 0, kira: 0, bakim: 0, sigorta: 0, faiz: 0, ceza: 0, tazminat: 0, yonetim: 0, yatirim: 0, diger: 0 },
       teslim: 0, gec: 0, partner: 0, hasar: 0, gelen: 0, kacan: 0, olay: 0, olayTutar: 0
     };
@@ -220,6 +220,7 @@
   G.xpGerek = L => Math.round(DENGE.xpTaban * Math.pow(L, DENGE.xpUs) * (1 + Math.max(0, L - DENGE.xpKirilma) * DENGE.xpEk));
   G.subedekiAraclar = (s, il) => s.arac.filter(a => a.yer.t === 's' && a.yer.il === il);
   G.hattakiAraclar = (s, id) => s.arac.filter(a => a.yer.t === 'h' && a.yer.id === id);
+  G.tahsisliAraclar = (s, id) => s.arac.filter(a => a.yer.t === 'a' && a.yer.id === id);
   G.garajdakiler = s => s.arac.filter(a => a.yer.t === 'g');
   G.subeAracSiniri = b => G.SUBE_ARAC_SINIRI[b.seviye];
   G.aracDeger = a => G.ARAC[a.tip].fiyat * 0.85 * Math.pow(0.997, a.yas) * (0.5 + a.durum / 200);
@@ -889,6 +890,7 @@
     gunlukSifirla(s);
     // anlaşmalar: cezalar ve primler yeni günün raporuna yazılır (oyuncu görebilsin)
     anlasmaGunSonu(s);
+    tahsisGunSonu(s); ihaleGunSonu(s);
     adayYenile(s); ikinciElYenile(s); gorevUret(s);
     if (s.seviye >= 3 && s.teklif.length < 3 && R() < 0.55) teklifUret(s);
     s.teklif = s.teklif.filter(t => t.son >= s.gun);
@@ -925,6 +927,129 @@
     return null;
   };
   G.spotRed = (s, id) => { s.spot = (s.spot || []).filter(z => z.id !== id); };
+
+  // ================== Araç tahsisli anlaşmalar ==================
+  // Firma belirli sayıda aracı belirli süre kiralar: günlük sabit ücret (yakıt müşteriden), maaş ve aşınma senden.
+  // Tahsisli araçlar ağda çalışmaz; erken iptalde cayma bedeli ödenir.
+  G.tahsisUcret = tip => Math.round(G.ARAC[tip].fiyat * 0.019 / 100) * 100;
+  function tahsisUret(s) {
+    s.tahsis = s.tahsis || [];
+    if (s.seviye < 3 || s.tahsis.filter(x => !x.aktif).length >= 2 || R() > 0.35) return;
+    const tipler = Object.keys(G.ARAC).filter(k => G.ARAC[k].seviye <= s.seviye && k !== 'ucak' && k !== 'moto');
+    const tip = sec(tipler); const adet = rint(2, 5); const sure = sec([14, 21, 30, 30, 45]);
+    const gunluk = Math.round(G.tahsisUcret(tip) * rnd(0.9, 1.25) / 100) * 100;
+    const gerek = R() < 0.2 ? 'sogutucu' : null;
+    s.tahsis.push({ id: yeniId(s, 'tahsis'), firma: sec(G.FIRMA), tip, adet, sure, gunluk, gerek, bonus: Math.round(gunluk * adet * sure * 0.1 / 1000) * 1000, cayma: gunluk * adet * 5, son: s.gun + 3, aktif: false, kalan: sure, eksikGun: 0 });
+  }
+  G.tahsisUret = tahsisUret;
+  // Teklife uygun araçlar: tipi tutan, teslim edilmiş, tahsisli olmayan (gerekiyorsa donanımlı)
+  G.tahsisUygun = (s, x) => s.arac.filter(a => a.tip === x.tip && a.yer.t !== 'a' && !a.teslim && (!x.gerek || (a.don && a.don[x.gerek])));
+  G.tahsisKabul = function (s, id, aracIdler) {
+    const x = (s.tahsis || []).find(z => z.id === id); if (!x || x.aktif) return 'Teklif bulunamadı.';
+    const uygun = G.tahsisUygun(s, x);
+    const secili = (aracIdler && aracIdler.length ? aracIdler.map(i => uygun.find(a => a.id === i)).filter(Boolean) : uygun.slice().sort((a, b) => (a.yer.t === 'g' ? 0 : 1) - (b.yer.t === 'g' ? 0 : 1))).slice(0, x.adet);
+    if (secili.length < x.adet) return `${x.adet} adet uygun ${G.ARAC[x.tip].ad.toLowerCase()} gerekiyor${x.gerek ? ' (' + G.DONANIM[x.gerek].ad.toLowerCase() + ' takılı)' : ''}; ${secili.length} tane var.`;
+    secili.forEach(a => { a.yer = { t: 'a', id: x.id }; });
+    x.aktif = true; x.kalan = x.sure; delete x.son;
+    yonlendirmeKur(s); return null;
+  };
+  G.tahsisReddet = (s, id) => { s.tahsis = (s.tahsis || []).filter(z => z.id !== id || z.aktif); };
+  function tahsisBitir(s, x, iptal) {
+    G.tahsisliAraclar(s, x.id).forEach(a => { a.yer = { t: 'g' }; });
+    s.tahsis = s.tahsis.filter(z => z !== x); yonlendirmeKur(s);
+    if (iptal) { G.giderEkle(s, 'ceza', x.cayma); s.itibar = clamp(s.itibar - 3, 5, 100); }
+  }
+  G.tahsisIptal = function (s, id) { const x = (s.tahsis || []).find(z => z.id === id && z.aktif); if (!x) return 'Anlaşma yok.'; tahsisBitir(s, x, true); bildir(s, 'uyari', `${x.firma} anlaşması iptal edildi, ${G.para(x.cayma)} cayma bedeli ödendi.`); return null; };
+  function tahsisGunSonu(s) {
+    s.tahsis = (s.tahsis || []).filter(x => x.aktif || x.son >= s.gun);
+    for (const x of s.tahsis.slice()) {
+      if (!x.aktif) continue;
+      const ar = G.tahsisliAraclar(s, x.id);
+      const calisan = ar.filter(a => a.sofor && a.ariza <= 0 && (!x.gerek || (a.don && a.don[x.gerek])));
+      G.gelirEkle(s, 'tahsis', x.gunluk * calisan.length);
+      if (calisan.length < x.adet) { x.eksikGun++; G.giderEkle(s, 'ceza', Math.round(x.gunluk * (x.adet - calisan.length) * 0.5)); bildir(s, 'uyari', `${x.firma}: tahsisli araçlardan ${x.adet - calisan.length} tanesi bugün çalışmadı (şoförsüz ya da arızalı); ceza kesildi.`); }
+      ar.forEach(a => { a.durum = Math.max(5, a.durum - 0.35); a.km += 350; });
+      x.kalan--;
+      if (x.kalan <= 0) {
+        const basarili = x.eksikGun <= Math.max(1, x.sure * 0.1);
+        if (basarili) { G.gelirEkle(s, 'tahsis', x.bonus); s.ist.anlasmaBasari = (s.ist.anlasmaBasari || 0) + 1; s.itibar = clamp(s.itibar + 2, 5, 100); }
+        bildir(s, 'tamam', `${x.firma} araç kiralama anlaşması bitti${basarili ? `, ${G.para(x.bonus)} prim alındı` : ''}. Araçlar garaja döndü.`);
+        tahsisBitir(s, x, false);
+      }
+    }
+    tahsisUret(s);
+  }
+
+  // ================== İhaleler ==================
+  // Büyük, çok şehirli sözleşmeler. Oyuncu paket fiyatı önerir; kazanan fiyat, prestij ve kapasiteye göre belirlenir.
+  // Rakipler de katılır. Kazanılırsa her şehir için bir kurumsal anlaşma açılır (anlaşma sınırına sayılmaz).
+  G.IHALE_PRESTIJ = 200;
+  function ihaleUret(s) {
+    s.ihale = s.ihale || [];
+    if (((s.prestij && s.prestij.puan) || 0) < G.IHALE_PRESTIJ || s.ihale.length >= 2 || G.subeSayisi(s) < 3 || R() > 0.25) return;
+    const f = sec(G.IHALE_FIRMA); const kt = G.KARGO_TUR[f.tur];
+    // Şehirlerin en az yarısı oyuncunun açık şubelerinden seçilir (ihale ona davet edilmiş olur)
+    const hedef = rint(2, 4); const benim = G.aktifSubeler(s).sort(() => R() - 0.5);
+    const iller = benim.slice(0, Math.ceil(hedef / 2));
+    const diger = G.ILLER.filter(i => !iller.includes(i.id)).sort((a, b) => b.pop * R() - a.pop * R());
+    for (const i of diger) { if (iller.length >= hedef) break; iller.push(i.id); }
+    const paket = Math.round(iller.reduce((t, il) => t + 900 * popOlcek(il), 0) * rnd(0.25, 0.45) / 10) * 10;
+    const referans = Math.round(280 * kt.fiyat * rnd(0.95, 1.1));
+    // Rakip teklifleri baştan belirlenir (oyuncu göremez); fiyat stratejiye göre
+    const rakipler = (s.rakip || []).filter(r => !r.iflas && iller.some(il => r.sube[il])).map(r => ({ id: r.id, fiyat: Math.round(referans * r.fiyat * rnd(0.95, 1.1)), puan: r.marka / 100, kap: iller.filter(il => r.sube[il]).length / iller.length }));
+    s.ihale.push({ id: yeniId(s, 'ihale'), firma: f.ad, sektor: f.sektor, tur: f.tur, iller, paket, referans, sure: sec([30, 45, 60]), sla: 0.9, son: s.gun + 3, teklif: null, rakipler, minPrestij: kt.prestij });
+  }
+  G.ihaleUret = ihaleUret;
+  // Puan: fiyat (%55), prestij/marka (%25), şehir kapsamı (%20)
+  G.ihalePuan = function (s, x, fiyat) {
+    const fp = clamp(1.4 - fiyat / x.referans, 0, 1);
+    const pp = ((s.prestij && s.prestij.puan) || 0) / 1000;
+    const kap = x.iller.filter(il => s.sube[il] && !s.sube[il].kurulum).length / x.iller.length;
+    return 0.55 * fp + 0.25 * pp + 0.2 * kap;
+  };
+  G.ihaleRakipPuan = (x, r) => 0.55 * clamp(1.4 - r.fiyat / x.referans, 0, 1) + 0.25 * r.puan * 0.75 + 0.2 * (r.kap != null ? r.kap : 0.8);
+  // Kazanma ihtimali tahmini (rakip fiyatlarını bilmeden, beklenen değerlerle)
+  G.ihaleSans = function (s, x, fiyat) {
+    // Rakip teklifleri piyasa fiyatı × strateji × (0.95–1.10) aralığında düzgün dağılır; her rakip için
+    // bu aralığın kaçta kaçında oyuncunun önde olduğu hesaplanır (oyuncu rakibin gerçek teklifini görmez).
+    const ben = G.ihalePuan(s, x, fiyat); let p = 1;
+    for (const r of x.rakipler) {
+      const rf = ((s.rakip || []).find(z => z.id === r.id) || {}).fiyat || 1; let k = 0;
+      for (let i = 0; i <= 20; i++) if (ben > G.ihaleRakipPuan(x, { fiyat: x.referans * rf * (0.95 + 0.15 * i / 20), puan: r.puan, kap: r.kap })) k++;
+      p *= k / 21;
+    }
+    return clamp(p, 0.01, 0.99);
+  };
+  G.ihaleTeklif = function (s, id, fiyat) {
+    const x = (s.ihale || []).find(z => z.id === id); if (!x) return 'İhale bulunamadı.';
+    if (((s.prestij && s.prestij.puan) || 0) < x.minPrestij) return `Bu ihale için en az ${x.minPrestij} prestij gerekir.`;
+    const kt = G.KARGO_TUR[x.tur];
+    if (kt.gerek) { const eksik = x.iller.filter(il => s.sube[il] && !G.subedekiAraclar(s, il).some(a => a.don && a.don[kt.gerek])); if (eksik.length) return `${kt.ad} için şu şubelerde ${G.DONANIM[kt.gerek].ad.toLowerCase()}lu araç gerekiyor: ${eksik.map(il => G.IL[il].name).join(', ')}.`; }
+    if (!(fiyat > 0)) return 'Geçersiz fiyat.';
+    x.teklif = Math.round(fiyat); return null;
+  };
+  function ihaleGunSonu(s) {
+    s.ihale = s.ihale || [];
+    for (const x of s.ihale.slice()) {
+      if (x.son > s.gun) continue;
+      s.ihale = s.ihale.filter(z => z !== x);
+      if (!x.teklif) continue;
+      const ben = G.ihalePuan(s, x, x.teklif);
+      const enIyi = x.rakipler.map(r => ({ r, p: G.ihaleRakipPuan(x, r) })).sort((a, b) => b.p - a.p)[0];
+      if (!enIyi || ben > enIyi.p) {
+        const benim = x.iller.filter(il => s.sube[il]); const pw = benim.reduce((t, i) => t + popOlcek(i), 0) || 1;
+        for (const il of benim) {
+          s.anlasma.push({ id: yeniId(s, 'teklif'), firma: x.firma, il, paket: Math.round(x.paket * popOlcek(il) / pw / 10) * 10, fiyat: x.teklif, sure: x.sure, sla: x.sla, tur: x.tur, ihale: x.id, ceza: Math.round(x.paket * x.teklif * 0.15 / benim.length / 100) * 100, bonus: Math.round(x.paket * x.teklif * x.sure * 0.05 / benim.length / 1000) * 1000, kalan: x.sure, gT: 0, gG: 0, topT: 0, topG: 0 });
+        }
+        s.ist.ihale = (s.ist.ihale || 0) + 1;
+        bildir(s, 'tamam', `🏆 ${x.firma} ihalesini kazandın! ${x.sure} günlük sözleşme başladı.${benim.length < x.iller.length ? ' Şuben olmayan şehirler sözleşmeye dahil edilmedi.' : ''}`);
+      } else {
+        const r = (s.rakip || []).find(z => z.id === enIyi.r.id); if (r) { r.marka = clamp(r.marka + 1.5, 10, 95); r.kasa += x.paket * enIyi.r.fiyat * 0.01 * x.sure; }
+        bildir(s, 'bilgi', `${x.firma} ihalesini ${r ? r.ad : 'bir rakip'} kazandı (paket başı ${G.para(enIyi.r.fiyat)} teklif etti).`);
+      }
+    }
+    ihaleUret(s);
+  }
 
   function personelGunSonu(s) {
     const ayrilan = [];
@@ -981,7 +1106,7 @@
   }
   G.teklifKabul = function (s, id) {
     const t = s.teklif.find(x => x.id === id); if (!t) return 'Teklif bulunamadı.';
-    if (s.anlasma.length >= G.maxAnlasma(s)) return `Aynı anda en fazla ${G.maxAnlasma(s)} anlaşma yürütebilirsin.`;
+    if (s.anlasma.filter(a => !a.ihale).length >= G.maxAnlasma(s)) return `Aynı anda en fazla ${G.maxAnlasma(s)} anlaşma yürütebilirsin.`;
     if (!s.sube[t.il]) return 'Bu şehirde şuben yok.';
     const kt = G.KARGO_TUR[t.tur] || G.KARGO_TUR.normal;
     if (((s.prestij && s.prestij.puan) || 0) < kt.prestij) return `${kt.ad} gönderiler için en az ${kt.prestij} prestij gerekir.`;
@@ -1108,7 +1233,7 @@
     return { arac: a, kusur: k || null, biliniyor: !!ilan.eksp };
   };
   G.aracSat = function (s, id) {
-    const a = s.arac.find(x => x.id === id); if (!a) return 0;
+    const a = s.arac.find(x => x.id === id); if (!a || a.yer.t === 'a') return 0;
     const deger = Math.round(G.aracDeger(a));
     if (a.sofor) { const p = s.per.find(x => x.id === a.sofor); if (p) p.arac = null; }
     s.arac = s.arac.filter(x => x !== a); G.gelirEkle(s, 'diger', deger);
@@ -1116,6 +1241,7 @@
   };
   G.aracTasi = function (s, id, yer) {
     const a = s.arac.find(x => x.id === id); if (!a) return 'Araç yok.';
+    if (a.yer.t === 'a') return 'Bu araç bir anlaşmaya tahsisli. Önce anlaşmayı bitir ya da iptal et.';
     const t = G.ARAC[a.tip];
     if (yer.t === 'g') { a.yer = { t: 'g' }; return null; }
     if (yer.t === 's') {
@@ -1468,7 +1594,7 @@
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
   // ================== Kayıt doğrulama ve sürüm göçü ==================
-  G.KAYIT_SURUMU = 6;
+  G.KAYIT_SURUMU = 7;
   // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
   G.kayitHatasi = function (s) {
     if (!s || typeof s !== 'object') return 'nesne değil';
@@ -1520,7 +1646,8 @@
       s.spot = s.spot || [];
     },
     5: function (s) { if (!s.rakip) rakipKur(s); },
-    6: function (s) { s.prestij = s.prestij || { puan: 0 }; s.prestij.puan = G.prestijHedef(s); (s.anlasma || []).forEach(a => { a.tur = a.tur || 'normal'; }); (s.teklif || []).forEach(a => { a.tur = a.tur || 'normal'; }); }
+    6: function (s) { s.prestij = s.prestij || { puan: 0 }; s.prestij.puan = G.prestijHedef(s); (s.anlasma || []).forEach(a => { a.tur = a.tur || 'normal'; }); (s.teklif || []).forEach(a => { a.tur = a.tur || 'normal'; }); },
+    7: function (s) { s.tahsis = s.tahsis || []; s.ihale = s.ihale || []; }
   };
 
   // Kayıt sürümü yükseltme / eksik alan tamamlama
@@ -1541,11 +1668,11 @@
     if (!Number.isFinite(s.zaman.enIleri)) s.zaman.enIleri = Date.now();
     s.gem = Math.max(0, Math.floor(s.gem));
     s.boost = s.boost || { bitis: 0 };
-    s.prestij = s.prestij || { puan: 0 };
+    s.prestij = s.prestij || { puan: 0 }; s.tahsis = s.tahsis || []; s.ihale = s.ihale || [];
     s.spot = s.spot || []; Object.keys(s.sube).forEach(il => { s.sube[il].depo = s.sube[il].depo || 1; }); if (s.gunluk && s.gunluk.gelir) s.gunluk.gelir.spot = s.gunluk.gelir.spot || 0;
     s.bildirim = s.bildirim || []; s.etki = s.etki || []; s.kredi = s.kredi || []; s.yolLog = s.yolLog || [];
     s.hat.forEach(h => { h.yolda = h.yolda || []; h.qAB = h.qAB || []; h.qBA = h.qBA || []; });
-    s.arac.forEach(a => { if ((a.yer.t === 's' && (!G.ARAC[a.tip].yerel || !s.sube[a.yer.il])) || (a.yer.t === 'h' && !s.hat.some(h => h.id === a.yer.id))) a.yer = { t: 'g' }; });
+    s.arac.forEach(a => { if ((a.yer.t === 's' && (!G.ARAC[a.tip].yerel || !s.sube[a.yer.il])) || (a.yer.t === 'h' && !s.hat.some(h => h.id === a.yer.id)) || (a.yer.t === 'a' && !(s.tahsis || []).some(x => x.id === a.yer.id && x.aktif))) a.yer = { t: 'g' }; });
     if (!s.gunluk) gunlukSifirla(s);
     G.islemSinirla(s);
     yonlendirmeKur(s);

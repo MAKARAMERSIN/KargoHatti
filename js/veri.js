@@ -176,6 +176,12 @@
   };
   // Prestij kademeleri (puan 0-1000)
   G.PRESTIJ_KADEME = [{ min: 0, ad: 'Yerel' }, { min: 200, ad: 'Bölgesel' }, { min: 400, ad: 'Ulusal' }, { min: 600, ad: 'Kurumsal' }, { min: 800, ad: 'Sektör lideri' }];
+  // İhaleye çıkan büyük müşteriler (sektör, kargo türü)
+  G.IHALE_FIRMA = [
+    { ad: 'Market Zinciri', sektor: 'Perakende', tur: 'normal' }, { ad: 'Hızlı Sepet e-Ticaret', sektor: 'E-ticaret', tur: 'acil' },
+    { ad: 'Teknosa-Elektronik', sektor: 'Elektronik', tur: 'degerli' }, { ad: 'Medilog İlaç', sektor: 'İlaç ve sağlık', tur: 'soguk' },
+    { ad: 'Oto Yedek Parça A.Ş.', sektor: 'Otomotiv', tur: 'normal' }, { ad: 'Cam ve Seramik Sanayi', sektor: 'Sanayi', tur: 'kirilabilir' }
+  ];
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.
