@@ -129,6 +129,7 @@
     const html = f(); if (!zorla && html === UI.sonEkranHtml) return; UI.sonEkranHtml = html;
     e.innerHTML = html;
     e.scrollTop = st;
+    if (window.G3D && !UI.sheet) G3D.bagla(e);
   }
 
   // ================== Döngü ==================
@@ -238,8 +239,9 @@
     UI.sheet.sonBas = bas; UI.sheet.sonHtml = r.html;
     $('#sheet .bas').innerHTML = bas;
     ic.innerHTML = r.html; ic.scrollTop = st;
+    if (window.G3D) G3D.bagla($('#sheet'));
   }
-  function sheetKapat() { UI.sheet = null; $('#perde').classList.remove('on'); $('#sheet').classList.remove('on'); ekranYenile(true); }
+  function sheetKapat() { UI.sheet = null; UI.sonEkranHtml = ''; $('#perde').classList.remove('on'); $('#sheet').classList.remove('on'); ekranYenile(true); }
   function modal(html) { UI.modalAcilis = performance.now(); UI.modalAcik = true; $('#modal .kutu').innerHTML = html; $('#modal').classList.add('on'); }
   function modalKapat() { UI.modalAcik = false; $('#modal').classList.remove('on'); }
   let onayCoz = null;
@@ -636,6 +638,9 @@
       ${liste.map(k => { const d = G.DONANIM[k]; const var_ = a.don && a.don[k]; const f = G.donanimFiyat(a.tip, k); return `<div class="ksat" style="padding:8px 0;border-top:1px solid var(--line)"><span style="font-size:20px">${d.ikon}</span><div class="kb"><b style="font-size:13.5px">${d.ad}</b><div class="kucuk">${d.aciklama}</div></div>${var_ ? '<span class="etiket ok">Takılı</span>' : `<button class="btn ${S.para < f ? 'kapali' : ''}" style="min-height:34px;padding:6px 10px" data-a="donanimTak" data-x="${a.id}:${k}">${P(f)}</button>`}</div>`; }).join('')}
     </div>`;
   }
+  // 3D araç önizlemesi (destek yoksa boş döner, eski SVG kullanılır)
+  const g3dVar = () => !!(window.G3D && G3D.destek());
+  const g3dYer = (tip, renk, don, ek) => `<div class="g3d" data-g3d="${tip}|${renk}|${Object.keys(don || {}).filter(k => don[k]).join(',')}"${ek ? ` style="${ek}"` : ''}><span class="g3d-ipucu">↔ Çevirmek için sürükle</span></div>`;
   function aracSheet(id) {
     const a = S.arac.find(x => x.id === id); if (!a) { sheetKapat(); return { baslik: '', html: '' }; }
     const t = G.ARAC[a.tip]; const p = a.sofor && S.per.find(x => x.id === a.sofor);
@@ -650,7 +655,7 @@
     const reklamBakim = !a.ariza && a.durum < 90;
     return {
       baslik: `${t.ikon} ${esc(a.plaka)}`,
-      html: `${a.teslim ? hizlandirKart('arac', a.id, 'Bayiden teslimat bekleniyor', 'Sıfır araçlar bayiden yola çıkar; gelince otomatik işe başlar. İkinci el araçlar anında teslim edilir.') : ''}<div class="kart" style="display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,#1e2c4a,#121d33)">${aracSVG(a.tip, kpRenk(a.kaplama), 'aracbuyuk')}<div class="kb">${aracSimdi(a)}</div></div>
+      html: `${a.teslim ? hizlandirKart('arac', a.id, 'Bayiden teslimat bekleniyor', 'Sıfır araçlar bayiden yola çıkar; gelince otomatik işe başlar. İkinci el araçlar anında teslim edilir.') : ''}${g3dVar() ? `<div class="kart" style="padding:0;overflow:hidden;background:linear-gradient(160deg,#1e2c4a,#121d33)">${g3dYer(a.tip, kpRenk(a.kaplama), a.don)}<div style="padding:10px 14px">${aracSimdi(a)}</div></div>` : `<div class="kart" style="display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,#1e2c4a,#121d33)">${aracSVG(a.tip, kpRenk(a.kaplama), 'aracbuyuk')}<div class="kb">${aracSimdi(a)}</div></div>`}
       ${donanimKart(a)}
       <div class="izgara">
         <div class="ist"><span class="kucuk">Tip</span><b>${t.ad}</b></div>
@@ -721,7 +726,7 @@
       baslik: 'Araç al',
       html: `<div class="cipler" style="gap:8px;padding-bottom:8px">${G.ARAC_SIRA.map(tipKart).join('')}</div>
         <div class="kart" style="background:linear-gradient(160deg,#1e2c4a,#121d33)">
-          <div style="display:flex;align-items:center;gap:12px">${aracSVG(al.tip, renk, 'aracbuyuk')}<div class="kb"><b style="font-size:18px;white-space:normal">${t.ikon} ${t.ad}</b><div class="kucuk">${t.yerel && t.hat ? 'Şehir içi ya da hatlarda' : t.yerel ? 'Şehir içi dağıtım' : 'Şehirler arası hatlar'} · ${G.ROL[t.rol].ad} gerekir</div><div style="font-size:20px;font-weight:800;margin-top:4px">${P(t.fiyat)}</div></div></div>
+          ${g3dVar() ? g3dYer(al.tip, renk, null, 'margin:-6px -6px 8px') : ''}<div style="display:flex;align-items:center;gap:12px">${g3dVar() ? '' : aracSVG(al.tip, renk, 'aracbuyuk')}<div class="kb"><b style="font-size:18px;white-space:normal">${t.ikon} ${t.ad}</b><div class="kucuk">${t.yerel && t.hat ? 'Şehir içi ya da hatlarda' : t.yerel ? 'Şehir içi dağıtım' : 'Şehirler arası hatlar'} · ${G.ROL[t.rol].ad} gerekir</div><div style="font-size:20px;font-weight:800;margin-top:4px">${P(t.fiyat)}</div></div></div>
           ${ozel}
           ${t.merkez ? '<p class="kucuk">Kargo uçağı yalnızca iki ucunda aktarma merkezi olan hatlarda uçar.</p>' : ''}
         </div>
@@ -1413,6 +1418,7 @@
       <h3>Elmasla al</h3>
       ${G.ELMAS_MARKET.map(x => { const kul = ek[x.id] || 0; const bitti = x.gunluk && kul >= x.gunluk; return `<div class="kart"><div class="ksat"><div class="kb"><b>${x.ad}</b><div class="kucuk">${x.aciklama}${x.gunluk ? ` · bugün ${kul}/${x.gunluk}` : ''}</div></div><button class="btn gemb ${S.gem < x.gem || bitti ? 'kapali' : ''}" data-a="gemHarca" data-x="${x.id}">💎 ${x.gem}</button></div></div>`; }).join('')}
       <h3>Kaplamalar</h3>
+      ${g3dVar() ? `<div class="kart" style="padding:0;overflow:hidden">${g3dYer(UI.kpTip || 'tir', kpRenk(UI.kpOnizle || S.kaplama.secili))}<div class="cipler" style="padding:8px 10px">${['panelvan', 'kamyon', 'tir', 'ucak'].map(k => `<button class="cip ${(UI.kpTip || 'tir') === k ? 'on' : ''}" data-a="kpTip" data-x="${k}">${G.ARAC[k].ikon} ${G.ARAC[k].ad}</button>`).join('')}</div><div class="kucuk" style="padding:0 12px 10px">Önizleme: <b>${G.KAPLAMA[UI.kpOnizle || S.kaplama.secili].ad}</b>. Bir kaplamaya dokununca üzerinde görürsün.</div></div>` : ''}
       <div class="izgara">${Object.keys(G.KAPLAMA).map(k => { const kp = G.KAPLAMA[k]; const var_ = S.kaplama.sahip[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="kaplama" data-x="${k}"><div class="kaplama ${S.kaplama.secili === k ? 'on' : ''}" style="background:${kp.renk}22;color:${kp.renk}">🚐</div><b style="font-size:13px">${kp.ad}</b><div class="kucuk">${var_ ? (S.kaplama.secili === k ? 'Yeni araçlarda kullanılıyor' : 'Sahipsin · seç') : kp.fiyat > 0 ? '💎 ' + kp.fiyat : esc(kp.ozel || '')}</div></button>`; }).join('')}</div>
       <h3>Şirket logosu</h3>
       ${kozmetikIzgara('logo', G.LOGO, S.logo)}
@@ -1762,8 +1768,11 @@
       case 'gizlilikFormu': hata(await G.Reklam.gizlilikFormu()); break;
       case 'patronGem': if (G.patronAktif(S) && gunlukHak(S.odul.patronTarih)) { S.odul.patronTarih = bugunTarih(); G.gemEkle(S, G.PATRON_GUNLUK_GEM); G.Ses('para'); toast(`${G.PATRON_GUNLUK_GEM} 💎 eklendi.`, 'basari'); kaydet(); ekranYenile(true); } break;
       case 'gemHarca': gemHarca(x); break;
+      case 'kpTip': UI.kpTip = x; ekranYenile(true); break;
       case 'kaplama': {
         const kp = G.KAPLAMA[x];
+        if (g3dVar() && UI.kpOnizle !== x && !S.kaplama.sahip[x]) { UI.kpOnizle = x; ekranYenile(true); break; } // önce 3D önizle, ikinci dokunuşta satın al
+        UI.kpOnizle = x;
         if (S.kaplama.sahip[x]) { S.kaplama.secili = x; if (await onay(`${kp.ad} yeni araçlarda kullanılacak. Mevcut tüm araçlarına da uygulansın mı?`, 'Hepsine uygula')) S.arac.forEach(ar => { ar.kaplama = x; }); ekranYenile(true); }
         else if (kp.fiyat > 0) { if (S.gem < kp.fiyat) { hata('Yeterli elmas yok.'); break; } if (await onay(`${kp.ad} kaplaması ${kp.fiyat} 💎 karşılığında alınsın mı?`, 'Al')) { if (!G.gemHarca(S, kp.fiyat)) { hata('Yeterli elmas yok.'); break; } S.kaplama.sahip[x] = true; S.kaplama.secili = x; G.Ses('para'); ekranYenile(true); } }
         else toast(kp.ozel || 'Bu kaplama satılık değil.');
