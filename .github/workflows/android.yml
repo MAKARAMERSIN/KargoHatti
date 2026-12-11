@@ -1,11 +1,13 @@
 name: Android derleme
 
-# Elle ya da 'android-v*' etiketiyle başlar. Test için imzalı hata ayıklama APK'sı ve Google Play için AAB üretir.
+# Elle, 'android-v*' etiketiyle ya da android/ klasörü değişince başlar. Test için imzalı hata ayıklama APK'sı ve Google Play için AAB üretir.
 # Google Play'e yükleme anahtarı (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_SIFRE, ANDROID_ANAHTAR_ADI, ANDROID_ANAHTAR_SIFRE)
 # eklenince AAB yükleme anahtarıyla imzalanır; eklenmemişse imzasız AAB üretilir.
 on:
   push:
     tags: ['android-v*']
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 jobs:
