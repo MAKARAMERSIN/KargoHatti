@@ -266,11 +266,12 @@
     if (harita3d()) {
       h.innerHTML = '';
       const ilk = !UI.h3dKuruldu;
-      if (H3D.kur(h, { durum: () => S, ilTik: il => { G.Ses('tik'); H3D.merkezle(il); ilAc(il); }, dokunma: () => { UI.dokunma = performance.now(); } })) {
+      if (H3D.kur(h, { durum: () => S, ilTik: il => { G.Ses('tik'); H3D.merkezle(il); ilAc(il); }, dokunma: () => { UI.dokunma = performance.now(); }, dustu: () => { UI.h3dKuruldu = false; if (UI.sekme === 'harita' && !haritaDisi()) git('harita'); } })) {
         if (ilk) { H3D.anindaMerkezle(S.merkezIl, 620); UI.h3dKuruldu = true; }
         UI.haritaImza = ''; haritaGuncelle(); haritaAltGuncelle(); return;
       }
     }
+    if (window.H3D && H3D.tercih() !== '2d' && !H3D.destek() && !UI.h3dUyari) { UI.h3dUyari = true; setTimeout(() => toast('3D harita bu pencerede açılamadı, 2D harita gösteriliyor. Nedeni Ayarlar → Harita görünümü\'nde.', 'bilgi'), 600); }
     const W = h.clientWidth || 390, H = h.clientHeight || 600;
     if (!UI.vb) { const il = G.IL[S.merkezIl]; const w = 520; UI.vb = { x: il.cx - w / 2, y: il.cy - w * H / W / 2, w, h: w * H / W }; }
     else UI.vb.h = UI.vb.w * H / W;
@@ -1595,7 +1596,7 @@
     if (!window.H3D) return '';
     const v = H3D.tercih(); const var3 = H3D.destek(); const b = var3 && UI.h3dKuruldu ? H3D.kaliteBilgi() : null;
     const sec = [['oto', '3D · Otomatik'], ['yuksek', '3D · Yüksek'], ['orta', '3D · Orta'], ['dusuk', '3D · Düşük'], ['2d', '2D harita']];
-    return `<div class="kart"><b>Harita görünümü</b><div class="kucuk">${var3 ? 'Otomatik, telefonun gücüne göre ayrıntıyı ayarlar; takılma olursa kaliteyi kendiliğinden düşürür.' : 'Bu cihaz 3D grafiği desteklemiyor; 2D harita kullanılıyor.'}</div>
+    return `<div class="kart"><b>Harita görünümü</b><div class="kucuk">${var3 ? 'Otomatik, telefonun gücüne göre ayrıntıyı ayarlar; takılma olursa kaliteyi kendiliğinden düşürür.' : `${esc(H3D.neden() || 'Bu cihaz 3D grafiği desteklemiyor.')} 2D harita kullanılıyor.`}</div>
       <div class="cipler" style="margin-top:8px">${sec.map(([k, a]) => `<button class="cip ${v === k ? 'on' : ''} ${!var3 && k !== '2d' ? 'kapali' : ''}" data-a="grafik" data-x="${k}">${a}</button>`).join('')}</div>
       ${b && v !== '2d' ? `<div class="kucuk" style="margin-top:6px">Şu an: ${H3D.KALITE[b.etkin].ad} kalite · ${b.fps} kare/sn</div>` : ''}</div>`;
   }

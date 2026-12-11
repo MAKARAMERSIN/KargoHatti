@@ -24,12 +24,17 @@
   const TABAN = 1.4;            // sahipsiz il yüksekliği
   const MX = 500, MZ = 360;     // SVG koordinatlarını sahnenin ortasına taşır
 
-  let destekVar = null;
+  let destekVar = null, neden = '';
   function destek() {
     if (destekVar !== null) return destekVar;
-    try { const c = document.createElement('canvas'); destekVar = !!(T && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { destekVar = false; }
+    try {
+      if (!T || !T.WebGLRenderer) { neden = 'Grafik kütüphanesi yüklenemedi.'; destekVar = false; }
+      else { const c = document.createElement('canvas'); destekVar = !!(c.getContext('webgl2') || c.getContext('webgl')); if (!destekVar) neden = 'Bu tarayıcı ya da pencere 3D grafiğe (WebGL) izin vermiyor.'; }
+    } catch (e) { destekVar = false; neden = 'Bu tarayıcı ya da pencere 3D grafiğe (WebGL) izin vermiyor.'; }
     return destekVar;
   }
+  // 3D kurulamazsa bir daha denenmez; oyun 2D haritayla sürer
+  function iptal(e) { destekVar = false; neden = '3D başlatılamadı: ' + String((e && e.message) || e).slice(0, 120); D.calisiyor = false; try { if (D.renderer) D.renderer.domElement.remove(); } catch (er) { /* yoksay */ } }
   function tercih() { try { return localStorage.getItem(KALITE_ANAHTAR) || 'oto'; } catch (e) { return 'oto'; } }
   function tercihYaz(v) { try { localStorage.setItem(KALITE_ANAHTAR, v); } catch (e) { /* özel tarama vb. */ } }
   // Otomatik kalite: çekirdek sayısı ve ekran yoğunluğuna göre başlar, kare hızı düşerse bir kademe iner
@@ -57,7 +62,10 @@
   function kur(kap, cb) {
     if (!destek()) return false;
     D.cb = cb; D.kap = kap;
-    if (!D.hazir) ilkKurulum();
+    try {
+      if (!D.hazir) ilkKurulum();
+      if (!D.renderer.getContext() || D.renderer.getContext().isContextLost()) throw new Error('WebGL bağlamı alınamadı');
+    } catch (e) { iptal(e); return false; }
     kap.appendChild(D.renderer.domElement);
     if (!D.etiketKap) { D.etiketKap = document.createElement('div'); D.etiketKap.className = 'h3d-etiketler'; }
     kap.appendChild(D.etiketKap);
@@ -202,10 +210,10 @@
 
   // ---------- Hatlar ----------
   function hatEgri(h, S) {
-    const a = window.G.IL[h.a], b = window.G.IL[h.b]; const A = dunya(a.cx, a.cy), B = dunya(b.cx, b.cy);
+    const a = window.IL[h.a], b = window.IL[h.b]; const A = dunya(a.cx, a.cy), B = dunya(b.cx, b.cy);
     const ha = D.il[h.a] ? D.il[h.a].hedefH : TABAN, hb = D.il[h.b] ? D.il[h.b].hedefH : TABAN;
     const mesafe = Math.hypot(B.x - A.x, B.z - A.z);
-    const ucak = window.G.hattakiAraclar(S, h.id).some(x => x.tip === 'ucak');
+    const ucak = window.hattakiAraclar(S, h.id).some(x => x.tip === 'ucak');
     const tepe = Math.max(ha, hb) + (ucak ? 18 + mesafe * 0.22 : 2 + mesafe * 0.07);
     const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2; const dx = B.x - A.x, dz = B.z - A.z; const k = 0.12;
     return { egri: new T.QuadraticBezierCurve3(v3(A.x, ha + 0.4, A.z), v3(mx - dz * k, tepe, mz + dx * k), v3(B.x, hb + 0.4, B.z)), ucak };
@@ -213,8 +221,11 @@
 
   // ---------- Yapı güncelleme (şube/hat değişince) ----------
   function guncelle(S, secIl) {
-    if (!D.hazir) return;
-    const G = window.G;
+    if (!D.hazir || !destekVar) return;
+    try { guncelleIc(S, secIl); } catch (e) { iptal(e); if (D.cb && D.cb.dustu) D.cb.dustu(); }
+  }
+  function guncelleIc(S, secIl) {
+    const G = window;
     const tema = TEMA[G.etkinTema ? G.etkinTema(S) : 'gece'] || TEMA.gece;
     const temaAd = G.etkinTema ? G.etkinTema(S) : 'gece';
     const subeler = Object.keys(S.sube);
@@ -341,7 +352,7 @@
     kap.addEventListener('wheel', e => { e.preventDefault(); D.kam.mesafe *= e.deltaY > 0 ? 1.15 : 0.87; sinirla(); }, { passive: false });
   }
   function zoom(k) { D.kam.mesafe *= k; sinirla(); }
-  function merkezle(il, mesafe) { const i = window.G.IL[il]; if (!i) return; const p = dunya(i.cx, i.cy); D.kam.tx = p.x; D.kam.tz = p.z; if (mesafe) D.kam.mesafe = mesafe; D.kam.vx = D.kam.vz = 0; sinirla(); }
+  function merkezle(il, mesafe) { const i = window.IL[il]; if (!i) return; const p = dunya(i.cx, i.cy); D.kam.tx = p.x; D.kam.tz = p.z; if (mesafe) D.kam.mesafe = mesafe; D.kam.vx = D.kam.vz = 0; sinirla(); }
   function anindaMerkezle(il, mesafe) { merkezle(il, mesafe); const c = D.kam; c.hx = c.tx; c.hz = c.tz; c.hm = c.mesafe; }
 
   function boyutla() {
@@ -361,7 +372,7 @@
     md.govde.setMatrixAt(md.n, _m); md.kabin.setMatrixAt(md.n, _m); md.govde.setColorAt(md.n, _renk.set(renk)); md.n++;
   }
   function araclar(S, t) {
-    const G = window.G; const k = KALITE[D.kalite];
+    const G = window; const k = KALITE[D.kalite];
     for (const tip in D.modeller) D.modeller[tip].n = 0;
     if (!D.anim || t - D.anim.t > 1000) {
       const hg = {}, sg = {};
@@ -431,8 +442,7 @@
     }
     const bo = T.MathUtils.clamp(c.hm / 220, 1, 3.2);
     for (const bg of D.subeGrup.children) { bg.position.y = D.il[bg.userData.il].h; bg.scale.setScalar(bo); if (bg.userData.vinc) bg.userData.vinc.rotation.y = Math.sin(t / 1500) * 0.6; }
-    araclar(S, t);
-    D.renderer.render(D.sahne, D.kamera);
+    try { araclar(S, t); D.renderer.render(D.sahne, D.kamera); } catch (e) { iptal(e); if (D.cb && D.cb.dustu) D.cb.dustu(); return; }
     if (!D._etkSay || ++D._etkSay % 2) etiketleriYerlestir(D._w, D._h); D._etkSay = D._etkSay || 1;
   }
 
@@ -450,7 +460,7 @@
   }
 
   window.H3D = {
-    destek, kur, guncelle, zoom, merkezle, anindaMerkezle, kaliteAyarla,
+    destek, neden: () => neden, kur, guncelle, zoom, merkezle, anindaMerkezle, kaliteAyarla,
     tercih, tercihYaz, KALITE,
     kaliteBilgi: () => ({ ayar: D.kaliteAd, etkin: D.kalite, fps: Math.round(D.fpsOrt) }),
     kamera: () => D.kam, _D: D

@@ -212,8 +212,7 @@
     const dt = Math.min(64, t - (D.son || t)); D.son = t;
     if (!D.surukle) { if (Math.abs(D.hiz) > 0.0005) { D.aci += D.hiz; D.hiz *= 0.94; } else D.aci += dt * 0.00035; }
     if (D.arac) D.arac.rotation.y = D.aci;
-    cerceve();
-    D.r.render(D.sahne, D.kamera);
+    try { cerceve(); D.r.render(D.sahne, D.kamera); } catch (e) { D.calisiyor = false; }
   }
   // Sayfa çizildikten sonra çağrılır: yer tutucu varsa tuvali oraya taşır
   function bagla(kok) {
