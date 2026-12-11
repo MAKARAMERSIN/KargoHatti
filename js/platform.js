@@ -16,6 +16,10 @@
     }));
   };
   G.P = P;
+  // Android geri tuşu: önce açık pencereyi/sayfayı kapatır, haritadaysa uygulamayı arka plana alır
+  if (NATIVE && PLAT === 'android') {
+    try { P('App').addListener('backButton', () => { if (!(G.UI_geri && G.UI_geri())) P('App').minimizeApp(); }); } catch (e) { /* eklenti yoksa yoksay */ }
+  }
 
   // ---------------- Kayıt ----------------
   // Ana kayıt + son sağlam kaydın yedeği. Yazmadan önce doğrulanır; bozuk durum asla yazılmaz.

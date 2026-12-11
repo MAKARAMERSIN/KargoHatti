@@ -1,0 +1,61 @@
+name: Android derleme
+
+# Elle ya da 'android-v*' etiketiyle başlar. Test için imzalı hata ayıklama APK'sı ve Google Play için AAB üretir.
+# Google Play'e yükleme anahtarı (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_SIFRE, ANDROID_ANAHTAR_ADI, ANDROID_ANAHTAR_SIFRE)
+# eklenince AAB yükleme anahtarıyla imzalanır; eklenmemişse imzasız AAB üretilir.
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Web dosyalarını hazırla
+        run: |
+          npm ci
+          npm run www
+          npx cap sync android
+      - name: Hata ayıklama APK'sı (telefona doğrudan kurmak için)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Yayın AAB'si (Google Play)
+        working-directory: android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_SIFRE: ${{ secrets.ANDROID_KEYSTORE_SIFRE }}
+          ANAHTAR_ADI: ${{ secrets.ANDROID_ANAHTAR_ADI }}
+          ANAHTAR_SIFRE: ${{ secrets.ANDROID_ANAHTAR_SIFRE }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/yukleme.jks"
+            ./gradlew bundleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/yukleme.jks" \
+              -Pandroid.injected.signing.store.password="$KS_SIFRE" \
+              -Pandroid.injected.signing.key.alias="$ANAHTAR_ADI" \
+              -Pandroid.injected.signing.key.password="$ANAHTAR_SIFRE"
+            rm -f "$RUNNER_TEMP/yukleme.jks"
+            echo "### İmzalı AAB hazır" >> "$GITHUB_STEP_SUMMARY"
+          else
+            ./gradlew bundleRelease --no-daemon
+            echo "### İmzasız AAB hazır (Google Play yükleme anahtarı eklenmemiş)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kargohatti-android
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/bundle/release/*.aab

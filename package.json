@@ -6,10 +6,12 @@
   "scripts": {
     "www": "rm -rf www && mkdir -p www && cp -r index.html js ikon-192.png gizlilik.html kosullar.html destek.html lisanslar.html www/",
     "sync": "npm run www && npx cap sync ios",
-    "test:ekonomi": "node tools/sim_test.js mugla 60"
+    "test:ekonomi": "node tools/sim_test.js mugla 60",
+    "sync:android": "npm run www && npx cap sync android"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",
+    "@capacitor/android": "^9.2.0",
     "@capacitor/app": "^9.0.0",
     "@capacitor/browser": "^9.0.0",
     "@capacitor/core": "^9.1.0",
