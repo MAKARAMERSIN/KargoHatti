@@ -257,8 +257,18 @@
       <div class="zoom"><button class="ikonbtn" data-a="zoom" data-x="0.7">＋</button><button class="ikonbtn" data-a="zoom" data-x="1.4">－</button><button class="ikonbtn" data-a="zoom" data-x="merkez">◎</button></div>
       <div class="harita-alt" id="haritaAlt"></div>`;
   }
+  // 3D harita: WebGL varsa ve oyuncu 2D seçmediyse kullanılır
+  const harita3d = () => !!(window.H3D && H3D.destek() && H3D.tercih() !== '2d');
   function haritaKur() {
     const h = $('#harita'); if (!h) return;
+    if (harita3d()) {
+      h.innerHTML = '';
+      const ilk = !UI.h3dKuruldu;
+      if (H3D.kur(h, { durum: () => S, ilTik: il => { G.Ses('tik'); H3D.merkezle(il); ilAc(il); }, dokunma: () => { UI.dokunma = performance.now(); } })) {
+        if (ilk) { H3D.anindaMerkezle(S.merkezIl, 620); UI.h3dKuruldu = true; }
+        UI.haritaImza = ''; haritaGuncelle(); haritaAltGuncelle(); return;
+      }
+    }
     const W = h.clientWidth || 390, H = h.clientHeight || 600;
     if (!UI.vb) { const il = G.IL[S.merkezIl]; const w = 520; UI.vb = { x: il.cx - w / 2, y: il.cy - w * H / W / 2, w, h: w * H / W }; }
     else UI.vb.h = UI.vb.w * H / W;
@@ -320,6 +330,7 @@
     const k = 0.18; return { a, b, cx: mx - dy * k, cy: my + dx * k };
   }
   function haritaGuncelle() {
+    if (harita3d() && UI.h3dKuruldu) { if (UI.sekme === 'harita' && !haritaDisi()) H3D.guncelle(S, UI.secIl); return; }
     if (!$('#hsvg')) return;
     const subeler = Object.keys(S.sube);
     const imza = subeler.map(i => i + S.sube[i].seviye + (S.sube[i].merkez ? 'm' : '')).join(',') + '|' + S.hat.map(h => h.id + ':' + G.hattakiAraclar(S, h.id).length).join(',') + '|' + UI.secIl + '|' + G.maxSube(S);
@@ -337,7 +348,7 @@
     etiketBoyut();
   }
   function haritaAnimasyon(t) {
-    const g = $('#hArac'); if (!g) return;
+    const g = $('#hArac'); if (!g) return; // 3D haritada animasyonu harita3d.js kendisi çizer
     let html = '';
     const renk = k => (G.KAPLAMA[k] || G.KAPLAMA.standart).renk;
     if (!UI.anim || t - UI.anim.t > 1000) { // araç grupları saniyede bir hesaplanır
@@ -1574,6 +1585,14 @@
     const k = S.gecmis[S.gecmis.length - 1]; if (!k) return { baslik: 'Rapor', html: '<p>Henüz rapor yok.</p>' };
     return { baslik: `${k.gun}. gün raporu`, html: `<div class="kart liste"><div class="sat"><span>Gelir</span><b class="ok">${P(k.gelir)}</b></div><div class="sat"><span>Gider</span><b class="bad">${P(k.gider)}</b></div><div class="sat"><span>İşletme kârı</span><b>${P(k.net)}</b></div><div class="sat"><span>Teslim</span><b>${N(k.teslim)}</b></div><div class="sat"><span>Gecikme</span><b>${k.teslim ? yuzde(k.gec / k.teslim) : '-'}</b></div><div class="sat"><span>Kaçan</span><b>${N(k.kacan || 0)}</b></div><div class="sat"><span>İtibar</span><b>${k.itibar}</b></div></div>` };
   }
+  function grafikAyarKart() {
+    if (!window.H3D) return '';
+    const v = H3D.tercih(); const var3 = H3D.destek(); const b = var3 && UI.h3dKuruldu ? H3D.kaliteBilgi() : null;
+    const sec = [['oto', '3D · Otomatik'], ['yuksek', '3D · Yüksek'], ['orta', '3D · Orta'], ['dusuk', '3D · Düşük'], ['2d', '2D harita']];
+    return `<div class="kart"><b>Harita görünümü</b><div class="kucuk">${var3 ? 'Otomatik, telefonun gücüne göre ayrıntıyı ayarlar; takılma olursa kaliteyi kendiliğinden düşürür.' : 'Bu cihaz 3D grafiği desteklemiyor; 2D harita kullanılıyor.'}</div>
+      <div class="cipler" style="margin-top:8px">${sec.map(([k, a]) => `<button class="cip ${v === k ? 'on' : ''} ${!var3 && k !== '2d' ? 'kapali' : ''}" data-a="grafik" data-x="${k}">${a}</button>`).join('')}</div>
+      ${b && v !== '2d' ? `<div class="kucuk" style="margin-top:6px">Şu an: ${H3D.KALITE[b.etkin].ad} kalite · ${b.fps} kare/sn</div>` : ''}</div>`;
+  }
   function ayarSheet() {
     const tog = (k, a) => `<div class="anahtar"><b>${a}</b><button class="tog ${S.ayar[k] ? 'on' : ''}" data-a="ayar" data-x="${k}"></button></div>`;
     return {
@@ -1582,6 +1601,7 @@
           <div class="anahtar"><div><b>Şirket adı</b></div><input data-i="sirketAd" maxlength="24" value="${esc(S.sirket)}" style="max-width:170px"></div>
           ${tog('ses', 'Ses efektleri')}${tog('titresim', 'Titreşim')}${tog('bildirim', 'Bildirimler (kasa doldu, çark hazır)')}
         </div>
+        ${grafikAyarKart()}
         <div class="kart">
           <div class="anahtar" data-a="geriYukle"><b>Satın alımları geri yükle</b><span>›</span></div>
           <div class="anahtar" data-a="abonelikYonet"><b>Aboneliği yönet</b><span>›</span></div>
@@ -1665,7 +1685,7 @@
       case 'ipucuKapat': S.tut.ipucu[x] = S.mutlak; haritaAltGuncelle(); break;
       case 'seviyeBilgi': toast(`Seviye ${S.seviye} · ${N(S.xp)} / ${N(G.xpGerek(S.seviye))} XP. Her teslim edilen paket 1 XP.`); break;
       // Harita
-      case 'zoom': if (x === 'merkez') { const il = G.IL[S.merkezIl]; UI.vb.w = 520; UI.vb.x = il.cx - 260; UI.vb.y = il.cy - UI.vb.h / 2; } else { const cx = UI.vb.x + UI.vb.w / 2, cy = UI.vb.y + UI.vb.h / 2; UI.vb.w *= +x; UI.vb.h *= +x; UI.vb.x = cx - UI.vb.w / 2; UI.vb.y = cy - UI.vb.h / 2; } vbUygula(); break;
+      case 'zoom': if (harita3d() && UI.h3dKuruldu) { if (x === 'merkez') H3D.merkezle(S.merkezIl, 620); else H3D.zoom(+x); break; } if (x === 'merkez') { const il = G.IL[S.merkezIl]; UI.vb.w = 520; UI.vb.x = il.cx - 260; UI.vb.y = il.cy - UI.vb.h / 2; } else { const cx = UI.vb.x + UI.vb.w / 2, cy = UI.vb.y + UI.vb.h / 2; UI.vb.w *= +x; UI.vb.h *= +x; UI.vb.x = cx - UI.vb.w / 2; UI.vb.y = cy - UI.vb.h / 2; } vbUygula(); break;
       case 'ilAc': ilAc(x); break;
       case 'haritaMod': UI.haritaMod = x; git('harita'); break;
       case 'opDaha': UI.opLimit = 999; ekranYenile(true); break;
@@ -1721,6 +1741,7 @@
       // Finans
       case 'krediCek': if (await onay(`${P(+x)} kredi çekilsin mi? 30 gün boyunca günlük ${P(Math.ceil(+x / 30))} taksit ve faiz ödenir.`, 'Kredi çek')) { if (!hata(G.krediCek(S, +x, 30))) { toast('Kredi kasaya yattı.', 'basari'); ekranYenile(true); } } break;
       case 'krediKapat': if (!hata(G.krediKapat(S, +x))) { toast('Kredi ödendi.', 'basari'); ekranYenile(true); } break;
+      case 'grafik': { const once3 = harita3d(); if (x === '2d') H3D.tercihYaz('2d'); else H3D.kaliteAyarla(x); if (once3 !== harita3d() && UI.sekme === 'harita' && !haritaDisi()) git('harita'); sheetYenile(); break; }
       case 'ayar': {
         if (x === 'otoBakim' && S.seviye < 3) break;
         S.ayar[x] = !S.ayar[x];

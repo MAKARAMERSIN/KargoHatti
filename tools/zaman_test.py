@@ -11,6 +11,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, is_mobile=True, has_touch=True)
     ctx.add_init_script("window.G = window")
+    ctx.add_init_script("try { localStorage.setItem('kargohatti_grafik_v1', '2d'); } catch (e) {}")
     def sun(route):
         yol = route.request.url.split('://', 1)[1].split('/', 1)[1].split('?')[0] or 'index.html'
         dosya = os.path.normpath(os.path.join(kok, yol))
