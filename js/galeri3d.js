@@ -43,13 +43,13 @@
     kutu(g, w * 0.55, h * 0.18, 0.06, 0, y0 + h * 0.34, z + d / 2 + 0.04, KROM());                    // ızgara
     kutu(g, w * 0.16, h * 0.1, 0.06, w * 0.36, y0 + h * 0.34, z + d / 2 + 0.05, FAR());
     kutu(g, w * 0.16, h * 0.1, 0.06, -w * 0.36, y0 + h * 0.34, z + d / 2 + 0.05, FAR());
-    kutu(g, w + 0.04, h * 0.06, d * 0.98, 0, y0 + h * 0.5, z, m('#ffffff', { roughness: 0.35 })); // kabin şeridi
+    kutu(g, w + 0.04, h * 0.06, d * 0.98, 0, y0 + h * 0.5, z, m(IKINCI || '#ffffff', { roughness: 0.35 })); // kabin şeridi
     kutu(g, 0.08, 0.35, 0.05, w / 2 + 0.18, y0 + h * 0.72, z + d / 2 - 0.1, KOYU());                 // aynalar
     kutu(g, 0.08, 0.35, 0.05, -w / 2 - 0.18, y0 + h * 0.72, z + d / 2 - 0.1, KOYU());
   }
   function kasa(g, w, h, d, z, y0, renk, don) {
     kutu(g, w, h, d, 0, y0 + h / 2, z, m('#f4f6fa', { roughness: 0.45, metalness: 0.1 }));
-    serit(g, w, h, d, 0, y0 + h / 2, z, renk);
+    serit(g, w, h, d, 0, y0 + h / 2, z, IKINCI || renk);
     kutu(g, w * 0.96, h * 0.9, 0.04, 0, y0 + h / 2, z - d / 2 - 0.02, m('#dfe3ea'));                 // arka kapı
     kutu(g, 0.04, h * 0.85, 0.04, 0, y0 + h / 2, z - d / 2 - 0.05, KROM());
     kutu(g, w * 0.14, h * 0.07, 0.04, w * 0.4, y0 + 0.35, z - d / 2 - 0.05, STOP());
@@ -70,7 +70,7 @@
     kutu(g, 0.6, 0.05, 0.05, 0, 1.32, 0.7, KROM());
     kutu(g, 0.15, 0.1, 0.05, 0, 1.12, 0.78, FAR());
     kutu(g, 0.42, 0.12, 0.6, 0, 0.84, -0.25, KOYU());
-    kutu(g, 0.7, 0.6, 0.62, 0, 1.18, -0.6, m(renk, { roughness: 0.32, metalness: 0.35 })); serit(g, 0.7, 0.6, 0.62, 0, 1.18, -0.6, '#ffffff');
+    kutu(g, 0.7, 0.6, 0.62, 0, 1.18, -0.6, m(renk, { roughness: 0.32, metalness: 0.35 })); serit(g, 0.7, 0.6, 0.62, 0, 1.18, -0.6, IKINCI || '#ffffff');
     return g;
   }
   function van(renk, don, elektrik) {
@@ -79,13 +79,13 @@
     kutu(g, w, 0.3, 3.8, 0, y0 + 0.1, 0.1, KOYU());
     // tek parça gövde: önde eğik kaput
     const gv = m(renk, { roughness: 0.32, metalness: 0.35 });
-    kutu(g, w, 1.75, 2.6, 0, y0 + 1.05, -0.45, gv); serit(g, w, 1.75, 2.6, 0, y0 + 1.05, -0.45, '#ffffff');
+    kutu(g, w, 1.75, 2.6, 0, y0 + 1.05, -0.45, gv); serit(g, w, 1.75, 2.6, 0, y0 + 1.05, -0.45, IKINCI || '#ffffff');
     kutu(g, w, 1.25, 1.1, 0, y0 + 0.82, 1.35, gv);
     kutu(g, w * 0.92, 0.6, 0.05, 0, y0 + 1.25, 1.92, CAM(), [-0.35, 0, 0]);
     kutu(g, 0.05, 0.45, 0.8, w / 2 + 0.02, y0 + 1.15, 1.3, CAM()); kutu(g, 0.05, 0.45, 0.8, -w / 2 - 0.02, y0 + 1.15, 1.3, CAM());
     kutu(g, w * 0.98, 0.22, 0.08, 0, y0 + 0.25, 1.92, KOYU());
     kutu(g, 0.3, 0.12, 0.05, 0.62, y0 + 0.62, 1.92, FAR()); kutu(g, 0.3, 0.12, 0.05, -0.62, y0 + 0.62, 1.92, FAR());
-    kutu(g, w + 0.03, 0.1, 1.08, 0, y0 + 0.7, 1.35, m('#ffffff', { roughness: 0.35 }));
+    kutu(g, w + 0.03, 0.1, 1.08, 0, y0 + 0.7, 1.35, m(IKINCI || '#ffffff', { roughness: 0.35 }));
     kutu(g, 0.25, 0.12, 0.05, 0.75, y0 + 0.5, -1.77, STOP()); kutu(g, 0.25, 0.12, 0.05, -0.75, y0 + 0.5, -1.77, STOP());
     if (elektrik) { kutu(g, w + 0.04, 0.08, 2.4, 0, y0 + 0.55, -0.45, m('#22d3ee', { emissive: '#0ea5b7', emissiveIntensity: 0.6 })); kutu(g, 0.06, 0.25, 0.25, w / 2 + 0.03, y0 + 0.85, 0.6, m('#22d3ee', { emissive: '#22d3ee', emissiveIntensity: 0.8 })); }
     if (don.sogutucu) kutu(g, 1.2, 0.35, 0.8, 0, y0 + 2.05, -0.4, m('#cfd6e2'));
@@ -129,7 +129,7 @@
     const burun = new T.Mesh(new T.SphereGeometry(1.25, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), m('#f1f4f9', { roughness: 0.35, metalness: 0.25 })); burun.rotation.x = Math.PI / 2; burun.scale.set(1, 1.8, 1); burun.position.set(0, 2.6, 7.5); g.add(burun);
     const kuyruk = new T.Mesh(new T.ConeGeometry(1.1, 3.5, 24), m('#f1f4f9')); kuyruk.rotation.x = -Math.PI / 2; kuyruk.position.set(0, 2.9, -9.2); g.add(kuyruk);
     kutu(g, 1.3, 0.35, 0.6, 0, 3.2, 8.3, CAM(), [0.5, 0, 0]);
-    kutu(g, 2.6, 0.32, 0.05, 0, 2.7, 0, m(renk, { roughness: 0.3, metalness: 0.3 }));
+    kutu(g, 2.6, 0.32, 0.05, 0, 2.7, 0, m(IKINCI || renk, { roughness: 0.3, metalness: 0.3 }));
     const ser = new T.Mesh(new T.CylinderGeometry(1.27, 1.12, 13, 24, 1, true, Math.PI * 0.42, Math.PI * 0.16), m(renk, { roughness: 0.3, metalness: 0.3, side: T.DoubleSide })); ser.rotation.x = Math.PI / 2; ser.position.y = 2.6; g.add(ser);
     kutu(g, 17, 0.28, 2.6, 0, 2.1, 0.5, m('#e6eaf1'), [0, 0, 0]);
     kutu(g, 6.5, 0.22, 1.5, 0, 3.0, -9.6, m('#e6eaf1'));
@@ -139,7 +139,9 @@
     for (let k = 0; k < 10; k++) { kutu(g, 0.05, 0.22, 0.3, 1.24, 3.1, 5.5 - k * 1.2, CAM()); kutu(g, 0.05, 0.22, 0.3, -1.24, 3.1, 5.5 - k * 1.2, CAM()); }
     return g;
   }
+  let IKINCI = null; // kaplamanın ikinci rengi (şeritler); yoksa beyaz ya da ana renk
   function modelKur(tip, renk, don) {
+    const [ana, ik] = String(renk).split('/'); renk = ana; IKINCI = ik || null;
     const f = { moto, panelvan: (r, d) => van(r, d, false), epanel: (r, d) => van(r, d, true), kamyonet, kamyon, tir, ucak }[tip] || ((r, d) => van(r, d, false));
     const g = f(renk, don || {});
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -161,12 +163,13 @@
     for (let k = 0; k < 8; k++) kutu(g, 0.12, 0.02, 4, -W / 2 - 6 + k * 0, 0.04, 0, m('#e8e8e8'));
     // bina
     const yapi = new T.Group(); g.add(yapi);
-    const ana = kutu(yapi, W, H, Dp, 0, H / 2, -2, m('#dde2ea', { roughness: 0.55 }));
-    kutu(yapi, W + 0.4, 0.45, Dp + 0.4, 0, H + 0.22, -2, m('#59637a'));
-    kutu(yapi, W + 0.05, 0.9, Dp + 0.05, 0, H * 0.78, -2, m('#ff7a1a', { emissive: '#ff7a1a', emissiveIntensity: 0.25, roughness: 0.4 }));
+    const st = p.stil || { cephe: '#dde2ea', cati: '#59637a', serit: '#ff7a1a' };
+    const ana = kutu(yapi, W, H, Dp, 0, H / 2, -2, m(st.cephe, { roughness: 0.55 }));
+    kutu(yapi, W + 0.4, 0.45, Dp + 0.4, 0, H + 0.22, -2, m(st.cati));
+    kutu(yapi, W + 0.05, 0.9, Dp + 0.05, 0, H * 0.78, -2, m(st.serit, { emissive: st.serit, emissiveIntensity: st.parla ? 0.9 : 0.25, roughness: 0.4 }));
     // logo kutusu (ön cephe)
     kutu(yapi, Math.min(7, W * 0.4), 1.4, 0.15, 0, H * 0.78 + 1.25, -2 + Dp / 2 + 0.1, m('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.25 }));
-    kutu(yapi, 1.1, 1.1, 0.18, -Math.min(7, W * 0.4) / 2 + 0.9, H * 0.78 + 1.25, -2 + Dp / 2 + 0.14, m('#ff7a1a', { emissive: '#ff7a1a', emissiveIntensity: 0.5 }));
+    kutu(yapi, 1.1, 1.1, 0.18, -Math.min(7, W * 0.4) / 2 + 0.9, H * 0.78 + 1.25, -2 + Dp / 2 + 0.14, m(st.serit, { emissive: st.serit, emissiveIntensity: 0.5 }));
     // çatı üniteleri ve ışıklık
     for (let k = 0; k < Math.min(6, 1 + sv); k++) kutu(yapi, 1.2, 0.7, 1.2, -W / 2 + 2 + k * (W - 4) / Math.max(1, Math.min(6, 1 + sv) - 1 || 1), H + 0.8, -2 - Dp / 4, m('#aeb6c4', { metalness: 0.6 }));
     kutu(yapi, W * 0.6, 0.1, 1.4, 0, H + 0.5, -2 + Dp / 6, m('#9fd0ff', { emissive: '#4a90e2', emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.5 }));
@@ -182,7 +185,7 @@
     }
     // depo genişlemesi: yan tarafta raf/silo modülleri
     const dp = p.depo || 1;
-    for (let k = 1; k < dp; k++) { const ek = kutu(yapi, 4.5, H * 0.85, Dp * 0.7, W / 2 + 2.4 + (k - 1) * 4.8, H * 0.425, -3, m('#cfd5df')); kutu(yapi, 4.6, 0.3, Dp * 0.72, W / 2 + 2.4 + (k - 1) * 4.8, H * 0.85 + 0.15, -3, m('#59637a')); ek.userData.ek = true; }
+    for (let k = 1; k < dp; k++) { const ek = kutu(yapi, 4.5, H * 0.85, Dp * 0.7, W / 2 + 2.4 + (k - 1) * 4.8, H * 0.425, -3, m(st.cephe)); kutu(yapi, 4.6, 0.3, Dp * 0.72, W / 2 + 2.4 + (k - 1) * 4.8, H * 0.85 + 0.15, -3, m(st.cati)); ek.userData.ek = true; }
     // ayırım bandı: yandan dışarı uzanan konveyör ve akan paketler
     const paketler = [];
     if (p.ayirim) {
@@ -281,9 +284,9 @@
     if (anahtar === D.anahtar) return; D.anahtar = anahtar;
     if (D.arac) D.sahne.remove(D.arac);
     if (tip === 'sube') { // renk: "seviye,merkez,ayirim,depo,kurulum", don: araç listesi "tip:renk;..."
-      const [sv, mz, ay, dp, kr] = renk.split(',').map(Number);
+      const pr = renk.split(','); const [sv, mz, ay, dp, kr] = pr.slice(0, 5).map(Number); const stil = window.BINA && window.BINA[pr[5]];
       const ar = String(don).split(';').filter(Boolean).map(x => { const [tp, rk] = x.split(':'); return { tip: tp, renk: rk }; });
-      D.arac = subeSahne({ seviye: sv, merkez: !!mz, ayirim: !!ay, depo: dp, kurulum: !!kr }, ar);
+      D.arac = subeSahne({ seviye: sv, merkez: !!mz, ayirim: !!ay, depo: dp, kurulum: !!kr, stil }, ar);
       D.kaide.visible = false;
       // sahnede gölge alanı büyür
       const sc = D.isik.shadow.camera; const r = D.arac.userData.boy * 0.6; sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.far = 200; sc.updateProjectionMatrix(); D.isik.position.set(r * 0.5, r * 1.1, r * 0.7);

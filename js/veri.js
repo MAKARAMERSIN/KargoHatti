@@ -63,7 +63,31 @@
     kirmizi: { ad: 'Ateş Kırmızısı', renk: '#ef4444', fiyat: 80 },
     mor: { ad: 'Gece Moru', renk: '#a855f7', fiyat: 100 },
     altin: { ad: 'Altın Seri', renk: '#f5c542', fiyat: 150 },
-    patron: { ad: 'Patron Siyahı', renk: '#e5e7eb', fiyat: -1, ozel: 'Patron Kartı sahiplerine özel' }
+    patron: { ad: 'Patron Siyahı', renk: '#e5e7eb', fiyat: -1, ozel: 'Patron Kartı sahiplerine özel' },
+    // çift renkli kaplamalar: ikinci renk şerit ve kasa bandında görünür
+    okyanus: { ad: 'Okyanus', renk: '#0e7490', ikinci: '#67e8f9', fiyat: 110 },
+    karbon: { ad: 'Karbon', renk: '#2b2f36', ikinci: '#ff7a1a', fiyat: 120 },
+    lav: { ad: 'Lav', renk: '#7f1d1d', ikinci: '#f97316', fiyat: 130 },
+    ayyildiz: { ad: 'Ay Yıldız', renk: '#e30a17', ikinci: '#ffffff', fiyat: 150 },
+    gece: { ad: 'Gece Yıldızı', renk: '#1e1b4b', ikinci: '#facc15', fiyat: -1, ozel: 'Haftalık etkinlik ödülü' },
+    sadakat: { ad: 'Sadakat Mavisi', renk: '#1d4ed8', ikinci: '#93c5fd', fiyat: -1, ozel: '28 günlük giriş serisi ödülü' },
+    kis: { ad: 'Kış Seferi', renk: '#cbd5e1', ikinci: '#0ea5e9', fiyat: -1, ozel: 'Kış Sezonu ödülü' },
+    bahar: { ad: 'Lale Bahçesi', renk: '#be185d', ikinci: '#86efac', fiyat: -1, ozel: 'Bahar Sezonu ödülü' },
+    yaz: { ad: 'Ege Mavisi', renk: '#0284c7', ikinci: '#fde68a', fiyat: -1, ozel: 'Yaz Sezonu ödülü' },
+    sonbahar: { ad: 'Kızıl Yaprak', renk: '#9a3412', ikinci: '#fbbf24', fiyat: -1, ozel: 'Sonbahar Sezonu ödülü' }
+  };
+  // Şube binası stilleri (3D harita ve şube sahnesinde): yalnızca görünüm
+  G.BINA = {
+    standart: { ad: 'Kargo Turuncusu', cephe: '#d7dde8', cati: '#59637a', serit: '#ff7a1a', fiyat: 0 },
+    cam: { ad: 'Cam Cephe', cephe: '#9fb6cf', cati: '#334155', serit: '#38bdf8', fiyat: 90 },
+    ahsap: { ad: 'Ahşap Depo', cephe: '#d6b48a', cati: '#5b3a1e', serit: '#b45309', fiyat: 90 },
+    endustri: { ad: 'Endüstriyel', cephe: '#6b7280', cati: '#1f2937', serit: '#facc15', fiyat: 110 },
+    neon: { ad: 'Neon Gece', cephe: '#1e293b', cati: '#0f172a', serit: '#22d3ee', fiyat: 140 },
+    kristal: { ad: 'Kar Kristali', cephe: '#e2e8f0', cati: '#94a3b8', serit: '#7dd3fc', fiyat: -1, ozel: 'Kış Sezonu ödülü' },
+    sera: { ad: 'Yeşil Çatı', cephe: '#e7efe3', cati: '#3f6212', serit: '#84cc16', fiyat: -1, ozel: 'Bahar Sezonu ödülü' },
+    sahil: { ad: 'Sahil Deposu', cephe: '#f5f5f4', cati: '#0369a1', serit: '#38bdf8', fiyat: -1, ozel: 'Yaz Sezonu ödülü' },
+    hasat: { ad: 'Hasat Ambarı', cephe: '#a8673a', cati: '#422006', serit: '#f59e0b', fiyat: -1, ozel: 'Sonbahar Sezonu ödülü' },
+    altin: { ad: 'Altın Kule', cephe: '#f8fafc', cati: '#a16207', serit: '#f5c542', fiyat: -1, patron: true, ozel: 'Patron Kartı aktifken kullanılır' }
   };
 
   // Şans çarkı: olasılıklar ekranda gösterilir. Toplam 100.
@@ -210,6 +234,33 @@
     ihale:   { ad: 'İhaleler', yon: 'satis', sec: [['kapali', 'Kapalı'], ['temkinli', 'Temkinli'], ['agresif', 'Agresif']], aciklama: { kapali: 'İhalelere sen teklif verirsin.', temkinli: 'Piyasa fiyatından teklif verilir.', agresif: 'Piyasanın %10 altında teklif verilir.' } },
     kredi:   { ad: 'Kredi kapama', yon: 'finans', sec: [['kapali', 'Kapalı'], ['acik', 'Açık']], aciklama: { kapali: 'Kredileri sen kapatırsın.', acik: 'Kasa kalan borcun 3 katını geçince kredi erken kapatılır.' } }
   };
+  // Haftalık etkinlikler: her gerçek hafta (Pazartesi–Pazar) sırayla biri açılır. etki: hafta boyunca geçerli çarpan.
+  // gorev: o haftanın özel işi (gorevIlerle türü); her biri gorevPuan kazandırır (haftalık tavanla)
+  G.ETKINLIK = [
+    { id: 'karacuma', ikon: '🛍️', ad: 'Kara Cuma Yoğunluğu', aciklama: 'E-ticaret patladı: tüm şehirlerde gönderi talebi %20 fazla.', etki: { talep: 1.2 }, gorev: 'zamaninda', gorevAd: 'Zamanında teslim edilen her 500 paket', gorevBirim: 500, gorevPuan: 6 },
+    { id: 'bakim', ikon: '🔧', ad: 'Filo Bakım Haftası', aciklama: 'Servislerde kampanya: bakım ve onarım %30 ucuz.', etki: { bakim: 0.7 }, gorev: 'bakim', gorevAd: 'Yapılan her bakım', gorevBirim: 1, gorevPuan: 8 },
+    { id: 'buyume', ikon: '🏗️', ad: 'Büyüme Haftası', aciklama: 'Belediyeler hızlandı: ruhsat süreleri %25 kısa.', etki: { ruhsat: 0.75 }, gorev: 'sube', gorevAd: 'Açılan ya da yükseltilen her şube', gorevBirim: 1, gorevPuan: 25 },
+    { id: 'bayram', ikon: '🎁', ad: 'Bayram Kargoları', aciklama: 'Hediye gönderileri arttı: talep %10 fazla.', etki: { talep: 1.1 }, gorev: 'teslim', gorevAd: 'Teslim edilen her 1.000 paket', gorevBirim: 1000, gorevPuan: 6 },
+    { id: 'kis', ikon: '❄️', ad: 'Kış Seferi', aciklama: 'Yollar karlı: hatlarda araçlar %8 yavaş. Hat seferlerini aksatmayan kazanır.', etki: { hiz: 0.92 }, gorev: 'hat', gorevAd: 'Kurulan her hat ya da hatta görevlendirilen her araç', gorevBirim: 1, gorevPuan: 15 },
+    { id: 'personel', ikon: '🤝', ad: 'İstihdam Haftası', aciklama: 'İşe alım teşviki: çalışan maaşları %10 daha düşük.', etki: { maas: 0.9 }, gorev: 'personel', gorevAd: 'İşe alınan her çalışan', gorevBirim: 1, gorevPuan: 4 }
+  ];
+  // Etkinlik puan kademeleri ve ödülleri. Altın ödülünün ilk kazanılışında satılmayan "Gece Yıldızı" kaplaması verilir.
+  G.ETKINLIK_KADEME = [
+    { id: 'bronz', ad: 'Bronz', ikon: '🥉', puan: 150, gem: 15 },
+    { id: 'gumus', ad: 'Gümüş', ikon: '🥈', puan: 450, gem: 35 },
+    { id: 'altin', ad: 'Altın', ikon: '🥇', puan: 900, gem: 60, kozmetik: ['kaplama', 'gece'] }
+  ];
+  G.ETKINLIK_GUN_TAVAN = 200;
+  // Sezonlar: 4 haftada bir değişir. Ödül yolu ücretsizdir; puan etkinlik puanlarından ve günlük girişten gelir.
+  G.SEZON = [
+    { id: 'kis', ikon: '❄️', ad: 'Kış Sezonu', kaplama: 'kis', bina: 'kristal' },
+    { id: 'bahar', ikon: '🌷', ad: 'Bahar Sezonu', kaplama: 'bahar', bina: 'sera' },
+    { id: 'yaz', ikon: '☀️', ad: 'Yaz Sezonu', kaplama: 'yaz', bina: 'sahil' },
+    { id: 'sonbahar', ikon: '🍂', ad: 'Sonbahar Sezonu', kaplama: 'sonbahar', bina: 'hasat' }
+  ];
+  G.SEZON_HAFTA = 4;
+  // 20 kademe, her 150 puanda bir. 10. kademe sezon kaplaması, 20. kademe sezon binası; diğerleri elmas.
+  G.SEZON_KADEME = Array.from({ length: 20 }, (_, i) => ({ puan: (i + 1) * 150, gem: i === 9 || i === 19 ? 0 : [5, 5, 8, 5, 10, 5, 8, 5, 12][i % 9] + (i >= 10 ? 4 : 0), kozmetik: i === 9 ? 'kaplama' : i === 19 ? 'bina' : null })); // bir gerçek günde kazanılabilecek en fazla puan
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

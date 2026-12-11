@@ -1,0 +1,27 @@
+name: App Store sayfası
+
+# Elle başlatılır: fastlane/metadata (Türkçe metinler) ve fastlane/screenshots (ekran görüntüleri)
+# App Store Connect'e yüklenir. Uygulama yüklemez, incelemeye göndermez.
+on:
+  workflow_dispatch:
+
+jobs:
+  magaza:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: fastlane kur
+        run: gem install fastlane -N
+      - name: Metinleri ve ekran görüntülerini yükle
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          printf '%s' "$KEY_P8" > /tmp/anahtar.p8
+          KEY_PATH=/tmp/anahtar.p8 fastlane ios magaza
+          rm -f /tmp/anahtar.p8
+          echo "### App Store sayfası güncellendi (inceleme gönderilmedi)" >> "$GITHUB_STEP_SUMMARY"

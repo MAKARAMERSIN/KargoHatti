@@ -81,4 +81,27 @@ platform :ios do
       skip_waiting_for_build_processing: true
     )
   end
+
+  # App Store sayfası: Türkçe metinler ve ekran görüntüleri (uygulama yüklemez, incelemeye göndermez)
+  lane :magaza do
+    api_key = app_store_connect_api_key(
+      key_id: ENV["KEY_ID"],
+      issuer_id: ENV["ISSUER_ID"],
+      key_filepath: ENV["KEY_PATH"]
+    )
+    deliver(
+      api_key: api_key,
+      app_identifier: "com.makaramersin.kargohatti",
+      app_version: "1.0",
+      skip_binary_upload: true,
+      skip_app_version_update: false,
+      metadata_path: "fastlane/metadata",
+      screenshots_path: "fastlane/screenshots",
+      overwrite_screenshots: true,
+      submit_for_review: false,
+      automatic_release: false,
+      run_precheck_before_submit: false,
+      force: true
+    )
+  end
 end

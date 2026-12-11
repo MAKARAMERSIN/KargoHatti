@@ -182,12 +182,13 @@
   // ---------- Şube binası ----------
   const ortakMat = {};
   function mat(renk, o) { const k = renk + JSON.stringify(o || {}); return ortakMat[k] || (ortakMat[k] = new T.MeshStandardMaterial(Object.assign({ color: renk, roughness: 0.7, metalness: 0.08 }, o || {}))); }
-  function bina(b, logoRenk) {
+  function bina(b, stil) {
+    const logoRenk = stil.serit;
     const g = new T.Group(); const sv = b.seviye || 1;
     const w = 4.5 + sv * 0.9, d = 3.4 + sv * 0.5, h = 1.6 + sv * 0.45;
-    const depo = new T.Mesh(new T.BoxGeometry(w, h, d), mat('#d7dde8')); depo.position.y = h / 2; g.add(depo);
-    const cati = new T.Mesh(new T.BoxGeometry(w + 0.3, 0.3, d + 0.3), mat('#5b6577')); cati.position.y = h + 0.15; g.add(cati);
-    const serit = new T.Mesh(new T.BoxGeometry(w + 0.02, 0.5, d + 0.02), mat(logoRenk, { emissive: logoRenk, emissiveIntensity: 0.25 })); serit.position.y = h * 0.72; g.add(serit);
+    const depo = new T.Mesh(new T.BoxGeometry(w, h, d), mat(stil.cephe)); depo.position.y = h / 2; g.add(depo);
+    const cati = new T.Mesh(new T.BoxGeometry(w + 0.3, 0.3, d + 0.3), mat(stil.cati)); cati.position.y = h + 0.15; g.add(cati);
+    const serit = new T.Mesh(new T.BoxGeometry(w + 0.02, 0.5, d + 0.02), mat(logoRenk, { emissive: logoRenk, emissiveIntensity: stil.parla ? 0.9 : 0.25 })); serit.position.y = h * 0.72; g.add(serit);
     // yükleme kapıları
     const kapiN = Math.min(5, 1 + Math.floor(sv / 1.5));
     for (let k = 0; k < kapiN; k++) { const kp = new T.Mesh(new T.BoxGeometry(0.9, 1.1, 0.08), mat('#3b4456')); kp.position.set(-w / 2 + (k + 0.75) * (w / (kapiN + 0.5)), 0.6, d / 2 + 0.04); g.add(kp); }
@@ -229,7 +230,7 @@
     const tema = TEMA[G.etkinTema ? G.etkinTema(S) : 'gece'] || TEMA.gece;
     const temaAd = G.etkinTema ? G.etkinTema(S) : 'gece';
     const subeler = Object.keys(S.sube);
-    const imza = temaAd + '|' + subeler.map(i => i + S.sube[i].seviye + (S.sube[i].merkez ? 'm' : '') + (S.sube[i].kurulum ? 'k' : '')).join(',') + '|' + S.hat.map(h => h.id + ':' + G.hattakiAraclar(S, h.id).map(a => a.tip[0]).join('')).join(',') + '|' + secIl + '|' + G.maxSube(S);
+    const imza = temaAd + '|' + (G.etkinBina ? G.etkinBina(S) : '') + '|' + subeler.map(i => i + S.sube[i].seviye + (S.sube[i].merkez ? 'm' : '') + (S.sube[i].kurulum ? 'k' : '')).join(',') + '|' + S.hat.map(h => h.id + ':' + G.hattakiAraclar(S, h.id).map(a => a.tip[0]).join('')).join(',') + '|' + secIl + '|' + G.maxSube(S);
     if (imza === D.imza) return;
     D.imza = imza; D.sec = secIl;
     if (D.tema !== temaAd) {
@@ -250,9 +251,9 @@
     }
     // binalar
     D.subeGrup.clear();
-    const logoRenk = '#ff7a1a';
+    const binaStil = (G.BINA && G.BINA[G.etkinBina ? G.etkinBina(S) : 'standart']) || { cephe: '#d7dde8', cati: '#59637a', serit: '#ff7a1a' };
     for (const il of subeler) {
-      const i = G.IL[il]; const p = dunya(i.cx, i.cy); const bg = bina(S.sube[il], logoRenk);
+      const i = G.IL[il]; const p = dunya(i.cx, i.cy); const bg = bina(S.sube[il], binaStil);
       bg.position.set(p.x, D.il[il].hedefH, p.z); bg.rotation.y = (i.plate * 0.7) % (Math.PI / 2) - Math.PI / 4;
       bg.userData.il = il; D.subeGrup.add(bg);
     }

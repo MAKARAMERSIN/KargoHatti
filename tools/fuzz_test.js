@@ -24,6 +24,9 @@ function kontrol(s, an) {
   for (const k in (s.yatirim || {})) if (!G.YATIRIM[k] || !(s.yatirim[k] >= 0 && s.yatirim[k] <= G.YATIRIM[k].fiyat.length)) kaydet('yatırım kademesi bozuk', an);
   if (s.insaat && (!G.YATIRIM[s.insaat.id] || s.insaat.kademe !== G.yatirimKademe(s, s.insaat.id) + 1)) kaydet('inşaat kaydı tutarsız', an);
   if (s.etki.filter(e => e.kampanya).length > 1) kaydet('çift kampanya', an);
+  if (s.etkinlik && (!(s.etkinlik.puan >= 0) || s.etkinlik.gunPuan > G.ETKINLIK_GUN_TAVAN)) kaydet('etkinlik puanı bozuk', an);
+  if (s.sezon && !(s.sezon.puan >= 0)) kaydet('sezon puanı bozuk', an);
+  if (!G.BINA[s.bina.secili] || !s.bina.sahip.standart) kaydet('bina kozmetiği bozuk', an);
   for (const r in (s.yonetici || {})) { const y = s.yonetici[r]; if (!G.YONETICI[r] || !(y.yildiz >= 1 && y.yildiz <= 5) || !(y.maas > 0)) kaydet('yönetici kaydı bozuk', an); }
   for (const k in (s.ayar.politika || {})) if (!G.POLITIKA[k] || !G.POLITIKA[k].sec.some(x => x[0] === s.ayar.politika[k])) kaydet('politika bozuk', an);
   if (s.anlasma.some(a => !(a.paket >= 0) || !(a.fiyat > 0))) kaydet('anlaşma verisi bozuk', an);
@@ -58,6 +61,9 @@ const EYLEM = {
   yatirim: s => G.yatirimBaslat(s, sec(Object.keys(G.YATIRIM))),
   insaatBitir: s => G.sureKisalt(s, 'insaat', 'x', Math.random() < 0.5 ? null : 3600e3),
   kampanya: s => G.kampanyaBaslat(s),
+  giris: s => G.girisAl(s),
+  etkinlikOdul: s => { if (s.etkinlik) s.etkinlik.puan += 200; G.etkinlikOdulAl(s, sec(G.ETKINLIK_KADEME).id); },
+  sezonOdul: s => { G.sezonPuanEkle(s, 300); G.sezonOdulAl(s, Math.floor(Math.random() * 22) - 1); },
   yonAl: s => { if (!s.yonAday) G.yonAdayYenile(s); const r = sec(Object.keys(G.YONETICI)); const l = s.yonAday[r] || []; if (l.length) G.yonIseAl(s, r, sec(l).id); },
   yonKov: s => { const l = Object.keys(s.yonetici || {}); if (l.length && Math.random() < 0.3) G.yonKov(s, sec(l)); },
   politika: s => { const k = sec(Object.keys(G.POLITIKA)); G.politikaAyarla(s, k, sec(G.POLITIKA[k].sec)[0]); },

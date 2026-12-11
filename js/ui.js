@@ -202,6 +202,8 @@
     n += Object.values(S.basarim).filter(v => v === 'hazir').length;
     if (gunlukHak(S.odul.girisTarih)) n++;
     if (gunlukHak(S.odul.carkTarih)) n++;
+    const e = G.etkinlik(S); n += G.ETKINLIK_KADEME.filter(k => e.puan >= k.puan && !e.alinan[k.id]).length;
+    if (G.sezon) { const z = G.sezon(S); n += G.SEZON_KADEME.filter((k, i) => z.puan >= k.puan && !z.alinan[i]).length; }
     return n;
   }
   function marketRozet() { return (G.patronAktif(S) && gunlukHak(S.odul.patronTarih)) ? 1 : 0; }
@@ -525,8 +527,8 @@
     const b = S.sube[il];
     const yerel = G.subedekiAraclar(S, il).filter(a => !a.teslim).slice(0, 6);
     const hat = S.arac.filter(a => a.yer.t === 'h' && !a.teslim && S.hat.some(h => h.id === a.yer.id && (h.a === il || h.b === il))).slice(0, 4);
-    const ar = yerel.concat(hat).map(a => `${a.tip}:${kpRenk(a.kaplama)}`).join(';');
-    return `<div class="g3d g3d-sahne" style="height:230px;margin:-4px 0 10px" data-g3d="sube|${b.seviye},${b.merkez ? 1 : 0},${b.ayirim ? 1 : 0},${b.depo || 1},${b.kurulum ? 1 : 0}|${ar}"><span class="g3d-ipucu">↔ Şubeyi çevirmek için sürükle</span></div>`;
+    const ar = yerel.concat(hat).map(a => `${a.tip}:${kpRenk3(a.kaplama)}`).join(';');
+    return `<div class="g3d g3d-sahne" style="height:230px;margin:-4px 0 10px" data-g3d="sube|${b.seviye},${b.merkez ? 1 : 0},${b.ayirim ? 1 : 0},${b.depo || 1},${b.kurulum ? 1 : 0},${G.etkinBina(S)}|${ar}"><span class="g3d-ipucu">↔ Şubeyi çevirmek için sürükle</span></div>`;
   }
   function ilSheet(il) {
     const i = G.IL[il]; const b = S.sube[il];
@@ -676,7 +678,7 @@
     const reklamBakim = !a.ariza && a.durum < 90;
     return {
       baslik: `${t.ikon} ${esc(a.plaka)}`,
-      html: `${a.teslim ? hizlandirKart('arac', a.id, 'Bayiden teslimat bekleniyor', 'Sıfır araçlar bayiden yola çıkar; gelince otomatik işe başlar. İkinci el araçlar anında teslim edilir.') : ''}${g3dVar() ? `<div class="kart" style="padding:0;overflow:hidden;background:linear-gradient(160deg,#1e2c4a,#121d33)">${g3dYer(a.tip, kpRenk(a.kaplama), a.don)}<div style="padding:10px 14px">${aracSimdi(a)}</div></div>` : `<div class="kart" style="display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,#1e2c4a,#121d33)">${aracSVG(a.tip, kpRenk(a.kaplama), 'aracbuyuk')}<div class="kb">${aracSimdi(a)}</div></div>`}
+      html: `${a.teslim ? hizlandirKart('arac', a.id, 'Bayiden teslimat bekleniyor', 'Sıfır araçlar bayiden yola çıkar; gelince otomatik işe başlar. İkinci el araçlar anında teslim edilir.') : ''}${g3dVar() ? `<div class="kart" style="padding:0;overflow:hidden;background:linear-gradient(160deg,#1e2c4a,#121d33)">${g3dYer(a.tip, kpRenk3(a.kaplama), a.don)}<div style="padding:10px 14px">${aracSimdi(a)}</div></div>` : `<div class="kart" style="display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,#1e2c4a,#121d33)">${aracSVG(a.tip, kpRenk(a.kaplama), 'aracbuyuk')}<div class="kb">${aracSimdi(a)}</div></div>`}
       ${donanimKart(a)}
       <div class="izgara">
         <div class="ist"><span class="kucuk">Tip</span><b>${t.ad}</b></div>
@@ -747,7 +749,7 @@
       baslik: 'Araç al',
       html: `<div class="cipler" style="gap:8px;padding-bottom:8px">${G.ARAC_SIRA.map(tipKart).join('')}</div>
         <div class="kart" style="background:linear-gradient(160deg,#1e2c4a,#121d33)">
-          ${g3dVar() ? g3dYer(al.tip, renk, null, 'margin:-6px -6px 8px') : ''}<div style="display:flex;align-items:center;gap:12px">${g3dVar() ? '' : aracSVG(al.tip, renk, 'aracbuyuk')}<div class="kb"><b style="font-size:18px;white-space:normal">${t.ikon} ${t.ad}</b><div class="kucuk">${t.yerel && t.hat ? 'Şehir içi ya da hatlarda' : t.yerel ? 'Şehir içi dağıtım' : 'Şehirler arası hatlar'} · ${G.ROL[t.rol].ad} gerekir</div><div style="font-size:20px;font-weight:800;margin-top:4px">${P(t.fiyat)}</div></div></div>
+          ${g3dVar() ? g3dYer(al.tip, kpRenk3(S.kaplama.secili), null, 'margin:-6px -6px 8px') : ''}<div style="display:flex;align-items:center;gap:12px">${g3dVar() ? '' : aracSVG(al.tip, renk, 'aracbuyuk')}<div class="kb"><b style="font-size:18px;white-space:normal">${t.ikon} ${t.ad}</b><div class="kucuk">${t.yerel && t.hat ? 'Şehir içi ya da hatlarda' : t.yerel ? 'Şehir içi dağıtım' : 'Şehirler arası hatlar'} · ${G.ROL[t.rol].ad} gerekir</div><div style="font-size:20px;font-weight:800;margin-top:4px">${P(t.fiyat)}</div></div></div>
           ${ozel}
           ${t.merkez ? '<p class="kucuk">Kargo uçağı yalnızca iki ucunda aktarma merkezi olan hatlarda uçar.</p>' : ''}
         </div>
@@ -1108,6 +1110,7 @@
     return `<svg class="${cls || ''}" viewBox="0 0 120 56" aria-hidden="true">${c}</svg>`;
   }
   const kpRenk = k => (G.KAPLAMA[k] || G.KAPLAMA.standart).renk;
+  const kpRenk3 = k => { const x = G.KAPLAMA[k] || G.KAPLAMA.standart; return x.renk + (x.ikinci ? '/' + x.ikinci : ''); }; // 3D: ana/ikinci renk
   const saatYaz = sa => { const top = S.saat + sa; const g = Math.floor(top / 24); const h = Math.floor(top % 24), dk = Math.round((top % 1) * 60 / 10) * 10 % 60; return `${g ? (g === 1 ? 'yarın ' : g + ' gün sonra ') : ''}${String(h).padStart(2, '0')}:${String(dk).padStart(2, '0')}`; };
   const kisaPara = x => { const n = Math.abs(x), i = x < 0 ? '-' : ''; if (n >= 1e9) return i + (n / 1e9).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' Mr'; if (n >= 1e6) return i + (n / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' Mn'; if (n >= 1e3) return i + Math.round(n / 1e3) + ' bin'; return i + Math.round(n); };
   // Çizgi grafiği: seriler [{ad, renk, d:[...]}], etiketler: x ekseni
@@ -1431,7 +1434,7 @@
   function kozmetikIzgara(tur, tablo, durum) {
     return `<div class="izgara uc">${Object.keys(tablo).map(k => {
       const x = tablo[k]; const sahip = durum.sahip[k] || (x.patron && G.patronAktif(S)); const secili = durum.secili === k && kozmetikKullanilir(tablo, k);
-      const gorsel = tur === 'logo' ? `<div class="kaplama ${secili ? 'on' : ''}" style="font-size:26px">${x.simge}</div>` : `<div class="kaplama ${secili ? 'on' : ''}" style="background:${x.renk};color:#fff">🗺️</div>`;
+      const gorsel = tur === 'logo' ? `<div class="kaplama ${secili ? 'on' : ''}" style="font-size:26px">${x.simge}</div>` : tur === 'bina' ? `<div class="kaplama ${secili ? 'on' : ''}" style="background:linear-gradient(180deg,${x.cati} 0 22%,${x.cephe} 22% 52%,${x.serit} 52% 66%,${x.cephe} 66%);${x.serit === '#22d3ee' ? 'box-shadow:0 0 12px #22d3ee88' : ''}"></div>` : `<div class="kaplama ${secili ? 'on' : ''}" style="background:${x.renk};color:#fff">🗺️</div>`;
       const alt = sahip ? (secili ? 'Kullanılıyor' : 'Sahipsin · seç') : x.fiyat > 0 ? '💎 ' + x.fiyat : esc(x.ozel || '');
       return `<button class="kart tik" style="margin:0;text-align:center" data-a="kozmetik" data-x="${tur}:${k}">${gorsel}<b style="font-size:13px">${esc(x.ad)}</b><div class="kucuk">${alt}</div></button>`;
     }).join('')}</div>`;
@@ -1471,11 +1474,14 @@
       <div class="izgara">${gemPaket.map(k => { const u = G.URUN[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="satinAl" data-x="${k}"><div style="font-size:26px">💎</div><b>${N(u.gem)}</b>${!S.market.ilkBonus ? `<div><span class="etiket gem">İlk alımda 2 kat</span></div>` : ''}${u.etiket ? `<div><span class="etiket acc">${u.etiket}</span></div>` : ''}<div class="kucuk">${esc(u.ad)}</div><div class="btn" style="margin-top:6px;min-height:34px;padding:6px">${fiyatYaz(k)}</div></button>`; }).join('')}</div>
       <h3>Elmasla al</h3>
       ${G.ELMAS_MARKET.map(x => { const kul = ek[x.id] || 0; const bitti = x.gunluk && kul >= x.gunluk; return `<div class="kart"><div class="ksat"><div class="kb"><b>${x.ad}</b><div class="kucuk">${x.aciklama}${x.gunluk ? ` · bugün ${kul}/${x.gunluk}` : ''}</div></div><button class="btn gemb ${S.gem < x.gem || bitti ? 'kapali' : ''}" data-a="gemHarca" data-x="${x.id}">💎 ${x.gem}</button></div></div>`; }).join('')}
+      <div class="kart"><div class="ksat"><b style="flex:1">🎨 Koleksiyon</b><b>${G.koleksiyon(S).acik}/${G.koleksiyon(S).toplam}</b></div>${cubuk(G.koleksiyon(S).acik / G.koleksiyon(S).toplam)}<div class="kucuk" style="margin-top:6px">Kozmetikler yalnızca görünümü değiştirir. Bazıları satılmaz; haftalık etkinlik, sezon ve giriş serisi ödülü olarak gelir.</div></div>
       <h3>Kaplamalar</h3>
-      ${g3dVar() ? `<div class="kart" style="padding:0;overflow:hidden">${g3dYer(UI.kpTip || 'tir', kpRenk(UI.kpOnizle || S.kaplama.secili))}<div class="cipler" style="padding:8px 10px">${['panelvan', 'kamyon', 'tir', 'ucak'].map(k => `<button class="cip ${(UI.kpTip || 'tir') === k ? 'on' : ''}" data-a="kpTip" data-x="${k}">${G.ARAC[k].ikon} ${G.ARAC[k].ad}</button>`).join('')}</div><div class="kucuk" style="padding:0 12px 10px">Önizleme: <b>${G.KAPLAMA[UI.kpOnizle || S.kaplama.secili].ad}</b>. Bir kaplamaya dokununca üzerinde görürsün.</div></div>` : ''}
-      <div class="izgara">${Object.keys(G.KAPLAMA).map(k => { const kp = G.KAPLAMA[k]; const var_ = S.kaplama.sahip[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="kaplama" data-x="${k}"><div class="kaplama ${S.kaplama.secili === k ? 'on' : ''}" style="background:${kp.renk}22;color:${kp.renk}">🚐</div><b style="font-size:13px">${kp.ad}</b><div class="kucuk">${var_ ? (S.kaplama.secili === k ? 'Yeni araçlarda kullanılıyor' : 'Sahipsin · seç') : kp.fiyat > 0 ? '💎 ' + kp.fiyat : esc(kp.ozel || '')}</div></button>`; }).join('')}</div>
+      ${g3dVar() ? `<div class="kart" style="padding:0;overflow:hidden">${g3dYer(UI.kpTip || 'tir', kpRenk3(UI.kpOnizle || S.kaplama.secili))}<div class="cipler" style="padding:8px 10px">${['panelvan', 'kamyon', 'tir', 'ucak'].map(k => `<button class="cip ${(UI.kpTip || 'tir') === k ? 'on' : ''}" data-a="kpTip" data-x="${k}">${G.ARAC[k].ikon} ${G.ARAC[k].ad}</button>`).join('')}</div><div class="kucuk" style="padding:0 12px 10px">Önizleme: <b>${G.KAPLAMA[UI.kpOnizle || S.kaplama.secili].ad}</b>. Bir kaplamaya dokununca üzerinde görürsün.</div></div>` : ''}
+      <div class="izgara">${Object.keys(G.KAPLAMA).map(k => { const kp = G.KAPLAMA[k]; const var_ = S.kaplama.sahip[k]; return `<button class="kart tik" style="margin:0;text-align:center" data-a="kaplama" data-x="${k}"><div class="kaplama ${S.kaplama.secili === k ? 'on' : ''}" style="background:linear-gradient(135deg,${kp.renk} 0 58%,${kp.ikinci || kp.renk + 'aa'} 58% 72%,${kp.renk} 72%);box-shadow:inset 0 1px 0 #ffffff40"></div><b style="font-size:13px">${kp.ad}</b><div class="kucuk">${var_ ? (S.kaplama.secili === k ? 'Yeni araçlarda kullanılıyor' : 'Sahipsin · seç') : kp.fiyat > 0 ? '💎 ' + kp.fiyat : esc(kp.ozel || '')}</div></button>`; }).join('')}</div>
       <h3>Şirket logosu</h3>
       ${kozmetikIzgara('logo', G.LOGO, S.logo)}
+      <h3>Şube binası</h3>
+      ${kozmetikIzgara('bina', G.BINA, S.bina)}
       <h3>Harita teması</h3>
       ${kozmetikIzgara('tema', G.TEMA, S.tema)}
       <div class="btnler" style="margin-top:14px"><button class="btn ikincil" data-a="geriYukle">Satın alımları geri yükle</button><button class="btn ikincil" data-a="kodKullan">Hediye kodu</button></div>
@@ -1525,10 +1531,34 @@
   }
 
   // ================== Görevler, çark, ödüller ==================
+  // Haftalık etkinlik kartı (Görevler sayfası)
+  const kalanYazi = ms => { const d = Math.max(0, ms); const g = Math.floor(d / 864e5), sa = Math.floor(d % 864e5 / 3600e3); return g ? `${g} gün ${sa} sa` : `${sa} sa ${Math.floor(d % 3600e3 / 60e3)} dk`; };
+  function kademeYol(puan, kademeler, alinanMi, eylem) {
+    const mx = kademeler[kademeler.length - 1].puan;
+    return `<div style="position:relative;margin:14px 4px 6px">${cubuk(Math.min(1, puan / mx))}${kademeler.map((k, i) => `<span style="position:absolute;top:-9px;left:calc(${(k.puan / mx * 100).toFixed(1)}% - 13px);font-size:20px;filter:${puan >= k.puan ? 'none' : 'grayscale(1) opacity(.55)'}">${k.ikon}</span>`).join('')}</div>
+      <div class="btnler" style="margin-top:10px">${kademeler.map((k, i) => { const al = alinanMi(k, i); const hazir = puan >= k.puan && !al; return `<button class="btn ${hazir ? '' : 'ikincil'} ${hazir ? '' : 'kapali'}" style="flex:1;min-width:0;padding:8px 4px;font-size:13px" data-a="${eylem}" data-x="${k.id != null ? k.id : i}">${al ? '✓ Alındı' : `${k.ikon} ${N(k.puan)}`}</button>`; }).join('')}</div>`;
+  }
+  function etkinlikKart() {
+    const e = G.etkinlik(S); const t = e.tanim;
+    return `<div class="kart" style="background:linear-gradient(135deg,#2a1c10,var(--card) 70%);border-color:#7a3a0d">
+      <div class="ksat"><div class="kik" style="font-size:26px">${t.ikon}</div><div class="kb"><b>Haftalık etkinlik: ${esc(t.ad)}</b><div class="kucuk">${esc(t.aciklama)}</div></div></div>
+      <div class="ksat kucuk" style="margin-top:8px"><span style="flex:1">Puan: <b>${N(e.puan)}</b> · bugün ${N(e.gunPuan)}/${G.ETKINLIK_GUN_TAVAN}</span><span>⏳ ${kalanYazi(e.bitis - G.simdi())}</span></div>
+      ${kademeYol(e.puan, G.ETKINLIK_KADEME, k => !!e.alinan[k.id], 'etkinlikOdul')}
+      <div class="kucuk" style="margin-top:6px">Her oyun günü teslimatına göre puan kazanırsın (normal bir gün ≈ 10). Haftanın görevi: ${esc(t.gorevAd)} +${t.gorevPuan} puan. Altın ödül ilk seferde satılmayan <b>Gece Yıldızı</b> kaplamasını verir.</div></div>`;
+  }
+  function sezonKart() {
+    const z = G.sezon(S); const t = z.tanim; const ac = G.SEZON_KADEME.filter(k => z.puan >= k.puan).length;
+    const hazir = G.SEZON_KADEME.map((k, i) => z.puan >= k.puan && !z.alinan[i] ? i : -1).filter(i => i >= 0);
+    const kozAd = k => k.kozmetik === 'kaplama' ? G.KAPLAMA[t.kaplama].ad : G.BINA[t.bina].ad;
+    return `<div class="kart" style="background:linear-gradient(135deg,#10233f,var(--card) 70%);border-color:#1d4e70">
+      <div class="ksat"><div class="kik" style="font-size:26px">${t.ikon}</div><div class="kb"><b>${esc(t.ad)}</b><div class="kucuk">Kademe ${ac}/${G.SEZON_KADEME.length} · ${N(z.puan)} puan · ⏳ ${kalanYazi(z.bitis - G.simdi())}</div></div>${hazir.length ? `<button class="btn" style="min-height:36px;padding:6px 12px" data-a="sezonHepsi">Hepsini al (${hazir.length})</button>` : ''}</div>
+      <div class="cipler" style="gap:6px;margin-top:10px">${G.SEZON_KADEME.map((k, i) => { const al = z.alinan[i], ok = z.puan >= k.puan; return `<button class="kart tik" style="margin:0;flex:0 0 74px;padding:8px 4px;text-align:center;${ok && !al ? 'border-color:var(--acc);background:#2a1c10' : ''}${!ok ? ';opacity:.55' : ''}" data-a="sezonOdul" data-x="${i}"><div class="kucuk">${i + 1}</div><div style="font-size:20px">${k.kozmetik ? (k.kozmetik === 'kaplama' ? '🎨' : '🏢') : '💎'}</div><div class="kucuk" style="white-space:normal;line-height:1.2">${k.kozmetik ? esc(kozAd(k)) : k.gem}</div><div class="kucuk">${al ? '✓' : ok ? 'Al' : '🔒 ' + N(k.puan)}</div></button>`; }).join('')}</div>
+      <div class="kucuk" style="margin-top:4px">Ödül yolu ücretsiz. Etkinlik puanların ve her günlük giriş (+10) sezon puanına eklenir. 10. kademe ${esc(G.KAPLAMA[t.kaplama].ad)} kaplaması, 20. kademe ${esc(G.BINA[t.bina].ad)} binası: bu sezona özel, satılmaz.</div></div>`;
+  }
   function gorevSheet() {
     const b = bugunTarih();
-    const girisHazir = gunlukHak(S.odul.girisTarih);
-    const sira = girisHazir ? (S.odul.girisSira % 7) : ((S.odul.girisSira - 1 + 7) % 7);
+    const gd = G.girisDurum(S); const girisHazir = gd.hazir && G.saatGuvenilir(S);
+    const sira = gd.sira;
     const saatlik = Math.max(25000, S.netSaatlik || 0);
     const carkHazir = gunlukHak(S.odul.carkTarih);
     const hazirB = G.BASARIM.filter(x => S.basarim[x.id] === 'hazir');
@@ -1536,9 +1566,12 @@
       baslik: 'Görevler ve ödüller',
       html: `<div class="seg" style="top:0"><button class="${UI.gorevSekme === 'gunluk' ? 'on' : ''}" data-a="gorevSek" data-x="gunluk">Günlük</button><button class="${UI.gorevSekme === 'basarim' ? 'on' : ''}" data-a="gorevSek" data-x="basarim">Başarımlar${hazirB.length ? `<span class="rozet">${hazirB.length}</span>` : ''}</button></div>
       ${UI.gorevSekme === 'gunluk' ? `
-        <div class="kart"><b>Giriş ödülü</b><div class="kucuk" style="margin-bottom:8px">Her gün uğra, 7. gün büyük ödül!</div>
-          <div class="takvim">${G.GIRIS_ODUL.map((o, i) => `<div class="${i < sira || (!girisHazir && i === sira) ? 'alindi' : ''} ${girisHazir && i === sira ? 'bugun' : ''}"><b>${i + 1}</b><br>💎${o.gem}<br>${P(Math.max(25000, saatlik * o.para)).replace(' ₺', '')}</div>`).join('')}</div>
+        <div class="kart"><div class="ksat"><b style="flex:1">Giriş ödülü</b><span class="etiket acc">🔥 ${gd.seri} gün seri</span>${gd.kalkan ? '<span class="etiket ok">🛡️ Kalkan</span>' : ''}</div>
+          <div class="kucuk" style="margin:4px 0 8px">${gd.kalkanGerek ? '🛡️ Dün gelmedin ama kalkanın serini koruyacak.' : gd.bozuldu ? 'Bir günden fazla ara verdin; seri baştan başlıyor.' : 'Her gün uğra. 7. gün sandık açılır ve 1 seri kalkanı kazanırsın (bir günlük boşluğu affeder).'}</div>
+          <div class="takvim">${G.GIRIS_ODUL.map((o, i) => `<div class="${i < sira || (!girisHazir && i === sira) ? 'alindi' : ''} ${girisHazir && i === sira ? 'bugun' : ''}"><b>${i + 1}</b><br>${i === 6 ? '🎁' : '💎' + o.gem}<br>${i === 6 ? 'Sandık' : P(Math.max(25000, saatlik * o.para)).replace(' ₺', '')}</div>`).join('')}</div>
+          <div class="ksat kucuk" style="margin-top:8px"><span style="flex:1">${S.kaplama.sahip.sadakat ? '✓ Sadakat Mavisi kaplaması açıldı' : `${G.SADAKAT_GUN} günlük seri ödülü: Sadakat Mavisi kaplaması`}</span><b>${Math.min(gd.seri, G.SADAKAT_GUN)}/${G.SADAKAT_GUN}</b></div>${cubuk(Math.min(1, gd.seri / G.SADAKAT_GUN))}
           <button class="btn tam ${girisHazir ? '' : 'kapali'}" style="margin-top:10px" data-a="girisAl">${girisHazir ? 'Bugünkü ödülü al' : 'Yarın yine gel'}</button></div>
+        ${etkinlikKart()}${sezonKart()}
         <div class="kart"><div class="ksat"><div class="kik">🎡</div><div class="kb"><b>Şans çarkı</b><div class="kucuk">${carkHazir ? 'Bugünkü ücretsiz çevirme hakkın hazır' : 'Ücretsiz hak yarın yenilenir'}</div></div><button class="btn" data-a="carkAc">Aç</button></div></div>
         <h3>Bugünün görevleri</h3>
         ${S.gorev ? S.gorev.liste.map(g => `<div class="kart"><div class="ksat"><div class="kb"><b>${esc(g.ad)}</b><div class="kucuk">Ödül: 💎 ${g.gem} + ${P(g.para)}</div><div class="bar"><i style="width:${Math.min(100, g.ilerleme / g.hedef * 100)}%;background:var(--acc)"></i></div></div>${g.alindi ? '<span class="etiket ok">Alındı</span>' : `<button class="btn ${g.ilerleme >= g.hedef ? '' : 'kapali'}" style="min-height:36px;padding:6px 12px" data-a="gorevAl" data-x="${g.id}">Al</button>`}</div></div>`).join('') : ''}
@@ -1834,12 +1867,12 @@
         break;
       }
       case 'kozmetik': {
-        const [tur, k] = x.split(':'); const tablo = tur === 'logo' ? G.LOGO : G.TEMA; const d = tur === 'logo' ? S.logo : S.tema; const it = tablo[k];
+        const [tur, k] = x.split(':'); const tablo = tur === 'logo' ? G.LOGO : tur === 'bina' ? G.BINA : G.TEMA; const d = tur === 'logo' ? S.logo : tur === 'bina' ? S.bina : S.tema; const it = tablo[k];
         if (!it) break;
         if (d.sahip[k] || (it.patron && G.patronAktif(S))) { d.secili = k; uygulaGorunum(); kaydet(); ekranYenile(true); break; }
         if (it.fiyat > 0) {
           if (S.gem < it.fiyat) { hata('Yeterli elmas yok.'); break; }
-          if (await onay(`${it.ad} ${tur === 'logo' ? 'logosu' : 'harita teması'} ${it.fiyat} 💎 karşılığında alınsın mı?`, 'Al')) {
+          if (await onay(`${it.ad} ${tur === 'logo' ? 'logosu' : tur === 'bina' ? 'şube binası stili' : 'harita teması'} ${it.fiyat} 💎 karşılığında alınsın mı?`, 'Al')) {
             if (!G.gemHarca(S, it.fiyat)) { hata('Yeterli elmas yok.'); break; }
             d.sahip[k] = true; d.secili = k; G.Ses('para'); uygulaGorunum(); kaydet(); ekranYenile(true);
           }
@@ -1892,13 +1925,16 @@
       case 'gorevSek': UI.gorevSekme = x; sheetYenile(); break;
       case 'gorevAl': { const g = G.gorevAl(S, +x); if (g) { G.Ses('para'); G.Titresim('basari'); toast(`Görev ödülü: ${g.gem} 💎 + ${P(g.para)}`, 'basari'); } sheetYenile(); break; }
       case 'basarimAl': { const b = G.basarimAl(S, x); if (b) { G.Ses('para'); toast(`🏆 ${b.ad}: +${b.gem} 💎`, 'basari'); } sheetYenile(); break; }
+      case 'sezonOdul': { const r = G.sezonOdulAl(S, +x); if (!r) break; G.Ses('para'); kaydet(); toast(`Sezon ödülü: ${r.kozmetik ? (r.tur === 'kaplama' ? G.KAPLAMA[r.kozmetik].ad + ' kaplaması' : G.BINA[r.kozmetik].ad + ' binası') : ''}${r.kozmetik && r.gem ? ' + ' : ''}${r.gem ? r.gem + ' 💎' : ''}`, 'basari'); sheetYenile(); ustGuncelle(); break; }
+      case 'sezonHepsi': { let gem = 0, koz = 0; G.SEZON_KADEME.forEach((k, i) => { const r = G.sezonOdulAl(S, i); if (r) { gem += r.gem; if (r.kozmetik) koz++; } }); if (gem || koz) { G.Ses('para'); kaydet(); toast(`Sezon ödülleri: ${gem} 💎${koz ? ` + ${koz} kozmetik` : ''}`, 'basari'); } sheetYenile(); ustGuncelle(); break; }
+      case 'etkinlikOdul': { const r = G.etkinlikOdulAl(S, x); if (!r) break; G.Ses('para'); G.Titresim('basari'); kaydet();
+        toast(`Etkinlik ödülü: ${r.gem} 💎${r.kozmetik ? ` + ${G.KAPLAMA[r.kozmetik].ad} kaplaması` : ''}`, 'basari'); sheetYenile(); ustGuncelle(); break; }
       case 'girisAl': {
-        const b = bugunTarih(); if (!gunlukHak(S.odul.girisTarih)) break;
-        const dun = new Date(Date.now() - 864e5); const dunT = dun.getFullYear() + '-' + String(dun.getMonth() + 1).padStart(2, '0') + '-' + String(dun.getDate()).padStart(2, '0');
-        if (S.odul.girisTarih !== dunT) S.odul.girisSira = 0;
-        const o = G.GIRIS_ODUL[S.odul.girisSira % 7]; const para = Math.round(Math.max(25000, (S.netSaatlik || 0) * o.para) / 1000) * 1000;
-        G.gemEkle(S, o.gem); G.gelirEkle(S, 'diger', para); S.odul.girisTarih = b; S.odul.girisSira++;
-        G.Ses('para'); toast(`Giriş ödülü: ${o.gem} 💎 + ${P(para)}`, 'basari'); sheetYenile(); kaydet(); break;
+        const r = G.girisAl(S); if (!r) break;
+        G.Ses('para'); G.Titresim('basari'); kaydet();
+        if (r.sandik || r.sadakat) modal(`<div class="buyuk">🎁</div><h2>${r.sadakat ? 'Sadakat ödülü!' : '7. gün sandığı'}</h2><p>${r.gem} 💎 + ${P(r.para)}${r.sandik ? (r.sandik.gem ? ` + ${r.sandik.gem} 💎` : `<br>Yeni kozmetik: <b>${esc(r.sandik.ad)}</b>`) : ''}${r.sadakat ? '<br><b>Sadakat Mavisi</b> kaplaması artık senin.' : ''}${r.kalkanKazanildi ? '<br>🛡️ 1 seri kalkanı kazandın.' : ''}</p><button class="btn tam" data-a="modalKapat">Harika</button>`);
+        else toast(`Giriş ödülü: ${r.gem} 💎 + ${P(r.para)} · 🔥 ${r.seri} gün${r.kalkanKullanildi ? ' · 🛡️ kalkan serini korudu' : ''}`, 'basari');
+        sheetYenile(); break;
       }
       case 'carkAc': sheetAc(carkSheet); break;
       case 'carkCevir': carkCevir(x); break;
