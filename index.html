@@ -73,6 +73,7 @@ h3{font-size:15px;margin:16px 2px 8px;color:var(--mut);font-weight:650;text-tran
 .etiket.acc{background:#3d2206;color:var(--acc2)}.etiket.ok{background:#0f3020;color:#86efac}.etiket.bad{background:#3a1620;color:#fca5a5}.etiket.gem{background:#0f2f45;color:#7dd3fc}
 #harita{position:absolute;inset:0;touch-action:none;background:radial-gradient(circle at 50% 40%,#13213d,#0b1322 70%)}
 #harita svg{width:100%;height:100%;display:block}
+.grafik-kap{position:relative;margin-top:6px;touch-action:pan-y}.gr-ipucu{display:none;position:absolute;top:-6px;transform:translateY(-100%);background:#0b1322f0;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:12px;pointer-events:none;white-space:nowrap;box-shadow:0 6px 18px #0009;z-index:2}.gr-ipucu div{display:flex;align-items:center;gap:6px;margin-top:2px}.gr-ipucu i,.lejant i{display:inline-block;width:10px;height:10px;border-radius:3px}.lejant{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}.lejant span{display:flex;align-items:center;gap:6px}.dg-sat{margin:7px 0}.dg-cubuk{height:7px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:3px}.dg-cubuk i{display:block;height:100%;border-radius:0 4px 4px 0}
 .g3d{position:relative;height:200px;border-radius:14px;background:radial-gradient(ellipse at 50% 70%,#24365a 0%,#121d33 70%);overflow:hidden;touch-action:pan-y}.g3d-tuval{display:block}.g3d-ipucu{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;color:#8b99b7;pointer-events:none;white-space:nowrap}
 .h3d-tuval{position:absolute;inset:0;display:block}.h3d-etiketler{position:absolute;inset:0;pointer-events:none;overflow:hidden}.h3d-etiket{position:absolute;left:0;top:0;font-size:10.5px;font-weight:600;color:#c3cde2;text-shadow:0 1px 3px #000c;white-space:nowrap;will-change:transform}.h3d-etiket.sube{font-size:11.5px;color:#fff;background:#0c1424d0;padding:2px 7px;border-radius:7px;border:1px solid #ff7a1a66;box-shadow:0 2px 8px #0008}
 .il{fill:#1d2b48;stroke:#0b1322;stroke-width:.8;transition:fill .3s}
@@ -146,6 +147,29 @@ a{color:var(--acc2)}
 @media (max-width:390px){.ust .satir{gap:5px}.ust .chip{padding:5px 8px;font-size:13px;gap:4px}.logo-rozet{width:30px;height:30px;font-size:16px}}
 .izgara.uc{grid-template-columns:repeat(3,1fr);gap:8px}.izgara.uc .kart{padding:8px 4px}.izgara.uc .kaplama{height:52px;margin:0 auto 4px;font-size:24px}
 .il.sube.kurulum{fill:#3a2a12;stroke:#ff7a1a;stroke-dasharray:3 2}
+
+/* ---- Arayüz cilası: derinlik, yumuşak geçişler, dokunma geri bildirimi ---- */
+.kart{background:linear-gradient(180deg,#1a2744 0%,var(--card) 60%);box-shadow:inset 0 1px 0 #ffffff0d,0 6px 18px #0003}
+.kart.tik{transition:transform .14s ease,background .2s}.kart.tik:active{transform:scale(.985)}
+.ist{background:linear-gradient(180deg,#14203a,var(--bg2));box-shadow:inset 0 1px 0 #ffffff08}
+.btn{background:linear-gradient(180deg,var(--acc2) -40%,var(--acc) 60%);box-shadow:inset 0 1px 0 #ffffff55,0 4px 14px #ff7a1a33;transition:transform .12s ease,box-shadow .2s,filter .2s}
+.btn:active{transform:scale(.96);box-shadow:inset 0 1px 0 #ffffff33,0 1px 4px #ff7a1a22;filter:brightness(.95)}
+.btn.ikincil,.btn.tehlike,.btn.reklam,.btn.gemb{box-shadow:inset 0 1px 0 #ffffff10}
+.btn.ikincil{background:linear-gradient(180deg,#243457,var(--card2))}
+.cip{transition:background .2s,border-color .2s,color .2s,transform .12s}.cip:active{transform:scale(.95)}.cip.on{background:#ff7a1a14}
+.tog{box-shadow:inset 0 1px 3px #0006}.tog::after{box-shadow:0 2px 6px #0006;transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
+#sheet{transition:transform .38s cubic-bezier(.16,1,.3,1);box-shadow:0 -12px 40px #0008}
+#perde{transition:opacity .3s;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#modal .kutu{animation:pop .32s cubic-bezier(.2,1.3,.4,1);box-shadow:0 20px 60px #000a}
+.ekran{animation:ekranGir .24s ease-out}
+@keyframes ekranGir{from{opacity:0;transform:translateY(8px)}}
+.tst{animation:tin .32s cubic-bezier(.2,1.2,.4,1);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+nav.alt button{transition:color .2s}nav.alt button .i{transition:transform .25s cubic-bezier(.3,1.5,.5,1),filter .2s}
+nav.alt button.on .i{transform:translateY(-2px) scale(1.08)}
+nav.alt button.on::before{content:'';position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 4px 4px;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.bar i,.dg-cubuk i{transition:width .5s cubic-bezier(.2,.8,.2,1)}
+[data-v="para"].artis{color:var(--ok)}[data-v="para"].azalis{color:var(--bad)}[data-v="para"]{transition:color .4s}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>

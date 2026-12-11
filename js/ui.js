@@ -35,6 +35,7 @@
     }
     G.UygulamaOlaylari(duraklat, devam); G.UI_devam = devam;
     document.addEventListener('click', tikla);
+    document.addEventListener('pointermove', grafikImlec, { passive: true }); document.addEventListener('pointerdown', grafikImlec, { passive: true });
     document.addEventListener('pointerdown', () => { UI.dokunma = performance.now(); }, true);
     document.addEventListener('scroll', () => { UI.dokunma = performance.now(); }, true);
     document.addEventListener('change', degisti);
@@ -165,11 +166,22 @@
     if (l) { if (l.textContent !== simge) l.textContent = simge; l.classList.toggle('patron', G.patronAktif(S)); }
     const tm = G.etkinTema(S); if (document.body.dataset.tema !== tm) document.body.dataset.tema = tm;
   }
+  // Kasa sayısı eski değerden yenisine kısa sürede akarak değişir; artışta yeşil, düşüşte kırmızı yanıp söner
+  function paraAkis(hedef) {
+    const els = document.querySelectorAll('[data-v="para"]'); if (!els.length) return;
+    const A = UI.paraAkis || (UI.paraAkis = { g: hedef, h: hedef, t0: 0, bas: hedef });
+    if (hedef !== A.h) {
+      const fark = hedef - A.g;
+      A.bas = A.g; A.h = hedef; A.t0 = performance.now();
+      if (Math.abs(fark) > Math.max(1000, Math.abs(A.g) * 0.002)) els.forEach(e => { e.classList.remove('artis', 'azalis'); void e.offsetWidth; e.classList.add(fark > 0 ? 'artis' : 'azalis'); clearTimeout(e._pt); e._pt = setTimeout(() => e.classList.remove('artis', 'azalis'), 700); });
+      if (!A.dongu) { A.dongu = true; const adim = () => { const u = Math.min(1, (performance.now() - A.t0) / 600); const k = 1 - Math.pow(1 - u, 3); A.g = A.bas + (A.h - A.bas) * k; const v = P(Math.round(A.g)); els.forEach(e => { if (e.textContent !== v) e.textContent = v; }); if (u < 1) requestAnimationFrame(adim); else A.dongu = false; }; requestAnimationFrame(adim); }
+    } else if (!A.dongu) { const v = P(hedef); els.forEach(e => { if (e.textContent !== v) e.textContent = v; }); }
+  }
   function ustGuncelle() {
     if (!S) return;
     uygulaGorunum();
     const set = (k, v) => document.querySelectorAll(`[data-v="${k}"]`).forEach(e => { if (e.textContent !== v) e.textContent = v; });
-    set('para', P(S.para)); set('gem', N(S.gem)); set('seviye', String(S.seviye));
+    paraAkis(S.para); set('gem', N(S.gem)); set('seviye', String(S.seviye));
     const onc = S.seviye > 1 ? G.xpGerek(S.seviye - 1) : 0, son = G.xpGerek(S.seviye);
     const oran = Math.max(0, Math.min(1, (S.xp - onc) / (son - onc)));
     const h = $('#svHalka'); if (h) h.setAttribute('stroke-dashoffset', String(94.2 * (1 - oran)));
@@ -1099,31 +1111,61 @@
   const saatYaz = sa => { const top = S.saat + sa; const g = Math.floor(top / 24); const h = Math.floor(top % 24), dk = Math.round((top % 1) * 60 / 10) * 10 % 60; return `${g ? (g === 1 ? 'yarın ' : g + ' gün sonra ') : ''}${String(h).padStart(2, '0')}:${String(dk).padStart(2, '0')}`; };
   const kisaPara = x => { const n = Math.abs(x), i = x < 0 ? '-' : ''; if (n >= 1e9) return i + (n / 1e9).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' Mr'; if (n >= 1e6) return i + (n / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' Mn'; if (n >= 1e3) return i + Math.round(n / 1e3) + ' bin'; return i + Math.round(n); };
   // Çizgi grafiği: seriler [{ad, renk, d:[...]}], etiketler: x ekseni
+  // ================== Çizelgeler ==================
+  // Renkler: doğrulanmış kategorik paletin koyu tema basamakları (mavi, turuncu, su yeşili). Tek seride marka turuncusu.
+  const GR = { mavi: '#338ced', turuncu: '#e76624', su: '#00a888', izgara: '#22314f', eksen: '#8b99b7', yazi: '#e9eef8' };
+  let grafikNo = 0;
+  // seriler: [{ad, renk, d:[...], alan}], etiket: x ekseni etiketleri, opt: {h, birim:'para'|'sayi'}
   function cizgiGrafik(seriler, etiket, opt) {
-    opt = opt || {}; const W = 340, H = opt.h || 170, sl = 40, sr = 8, ust = 12, alt = 22;
+    opt = opt || {}; const W = 340, H = opt.h || 170, sl = 44, sr = 10, ust = 14, alt = 22;
     const tum = seriler.flatMap(x => x.d); if (!tum.length) return '';
     let mn = Math.min(0, ...tum), mx = Math.max(...tum); if (mx === mn) mx = mn + 1;
-    const pay = (mx - mn) * 0.08; mx += pay; if (mn < 0) mn -= pay;
+    const pay = (mx - mn) * 0.1; mx += pay; if (mn < 0) mn -= pay;
     const n = etiket.length; const X = i => sl + (n === 1 ? (W - sl - sr) / 2 : i * (W - sl - sr) / (n - 1)); const Y = v => ust + (mx - v) / (mx - mn) * (H - ust - alt);
-    let g = '';
-    for (let k = 0; k <= 3; k++) { const v = mn + (mx - mn) * k / 3; g += `<line x1="${sl}" x2="${W - sr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#273857" stroke-width="1"/><text x="${sl - 4}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" fill="#8b99b7" text-anchor="end">${kisaPara(v)}</text>`; }
-    if (mn < 0) g += `<line x1="${sl}" x2="${W - sr}" y1="${Y(0)}" y2="${Y(0)}" stroke="#8b99b7" stroke-dasharray="3 3"/>`;
+    const bic = opt.birim === 'sayi' ? (v => N(v)) : kisaPara;
+    const id = 'gr' + (++grafikNo);
+    let g = '<defs>' + seriler.map((s, k) => `<linearGradient id="${id}a${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.renk}" stop-opacity=".32"/><stop offset="1" stop-color="${s.renk}" stop-opacity="0"/></linearGradient>`).join('') + '</defs>';
+    for (let k = 0; k <= 3; k++) { const v = mn + (mx - mn) * k / 3; const y = Y(v).toFixed(1); g += `<line x1="${sl}" x2="${W - sr}" y1="${y}" y2="${y}" stroke="${GR.izgara}" stroke-width="1"/><text x="${sl - 6}" y="${(+y + 3).toFixed(1)}" font-size="9" fill="${GR.eksen}" text-anchor="end">${bic(v)}</text>`; }
+    if (mn < 0) g += `<line x1="${sl}" x2="${W - sr}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="${GR.eksen}" stroke-width="1" stroke-dasharray="3 3"/>`;
     const adim = Math.max(1, Math.ceil(n / 7));
-    etiket.forEach((e, i) => { if (i % adim === 0 || i === n - 1) g += `<text x="${X(i).toFixed(1)}" y="${H - 6}" font-size="9" fill="#8b99b7" text-anchor="middle">${e}</text>`; });
-    for (const sr2 of seriler) {
-      const pts = sr2.d.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
-      if (sr2.alan) g += `<path d="M${X(0)},${Y(Math.max(mn, 0))} L${pts.join(' L')} L${X(sr2.d.length - 1)},${Y(Math.max(mn, 0))} Z" fill="${sr2.renk}22"/>`;
-      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${sr2.renk}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-      const sonI = sr2.d.length - 1; g += `<circle cx="${X(sonI)}" cy="${Y(sr2.d[sonI])}" r="3.5" fill="${sr2.renk}"/>`;
-    }
-    return `<svg class="grafik" viewBox="0 0 ${W} ${H}" style="height:auto">${g}</svg>` + (seriler.length > 1 ? `<div class="kucuk">${seriler.map(x => `<span style="color:${x.renk}">●</span> ${x.ad}`).join(' &nbsp; ')}</div>` : '');
+    etiket.forEach((e, i) => { if ((i % adim === 0 && n - 1 - i >= Math.ceil(adim * 0.6)) || i === n - 1) g += `<text x="${X(i).toFixed(1)}" y="${H - 6}" font-size="9" fill="${GR.eksen}" text-anchor="middle">${e}. g</text>`; });
+    seriler.forEach((s, k) => {
+      const pts = s.d.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+      if (s.alan) g += `<path d="M${X(0).toFixed(1)},${Y(Math.max(mn, 0)).toFixed(1)} L${pts.join(' L')} L${X(s.d.length - 1).toFixed(1)},${Y(Math.max(mn, 0)).toFixed(1)} Z" fill="url(#${id}a${k})"/>`;
+      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${s.renk}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const son = s.d.length - 1; g += `<circle cx="${X(son).toFixed(1)}" cy="${Y(s.d[son]).toFixed(1)}" r="4" fill="${s.renk}" stroke="var(--card)" stroke-width="2"/>`;
+    });
+    // imleç katmanı: dokunulan günün dikey çizgisi ve noktaları
+    g += `<g class="imlec" style="display:none"><line y1="${ust}" y2="${H - alt}" stroke="${GR.eksen}" stroke-width="1"/>${seriler.map(s => `<circle r="4.5" fill="${s.renk}" stroke="var(--card)" stroke-width="2"/>`).join('')}</g>`;
+    const veri = encodeURIComponent(JSON.stringify({ e: etiket, s: seriler.map(s => ({ a: s.ad, r: s.renk, d: s.d })), mn, mx, W, H, sl, sr, ust, alt, b: opt.birim || 'para' }));
+    const lejant = seriler.length > 1 ? `<div class="lejant">${seriler.map(x => `<span><i style="background:${x.renk}"></i>${esc(x.ad)}</span>`).join('')}</div>` : '';
+    return `${lejant}<div class="grafik-kap" data-gr="${veri}"><svg class="grafik" viewBox="0 0 ${W} ${H}" style="height:auto">${g}</svg><div class="gr-ipucu"></div></div>`;
   }
-  function halka(parcalar, merkez) { // [{ad, v, renk}]
-    const top = parcalar.reduce((t, p) => t + p.v, 0) || 1; let a = -Math.PI / 2; let g = '';
-    for (const p of parcalar) { if (p.v <= 0) continue; const b = a + p.v / top * Math.PI * 2; const buyuk = b - a > Math.PI ? 1 : 0; const r = 52, ri = 32; const n = (ang, rr) => `${(60 + Math.cos(ang) * rr).toFixed(2)} ${(60 + Math.sin(ang) * rr).toFixed(2)}`; g += p.v / top > 0.999 ? `<circle cx="60" cy="60" r="${(r + ri) / 2}" fill="none" stroke="${p.renk}" stroke-width="${r - ri}"/>` : `<path d="M${n(a, r)} A${r} ${r} 0 ${buyuk} 1 ${n(b, r)} L${n(b, ri)} A${ri} ${ri} 0 ${buyuk} 0 ${n(a, ri)} Z" fill="${p.renk}"/>`; a = b; }
-    return `<div class="ksat" style="align-items:center"><svg viewBox="0 0 120 120" style="width:120px;flex:none">${g}<text x="60" y="58" font-size="10" fill="#8b99b7" text-anchor="middle">${merkez[0]}</text><text x="60" y="72" font-size="12" fill="#e9eef8" text-anchor="middle" font-weight="700">${merkez[1]}</text></svg>
-      <div class="kb">${parcalar.filter(p => p.v > 0).sort((x, y) => y.v - x.v).map(p => `<div class="ksat" style="gap:6px;margin:3px 0"><span style="width:10px;height:10px;border-radius:3px;background:${p.renk};flex:none"></span><span class="kucuk" style="flex:1">${p.ad}</span><b style="font-size:12.5px">%${Math.round(p.v / top * 100)}</b></div>`).join('')}</div></div>`;
+  // Dokunma/üzerine gelme: en yakın günü bulur, değerleri ipucunda gösterir
+  function grafikImlec(e) {
+    const kap = e.target.closest && e.target.closest('.grafik-kap'); if (!kap) { if (UI.grSon) { grafikGizle(UI.grSon); UI.grSon = null; } return; }
+    if (UI.grSon && UI.grSon !== kap) grafikGizle(UI.grSon); UI.grSon = kap;
+    let v; try { v = JSON.parse(decodeURIComponent(kap.dataset.gr)); } catch (er) { return; }
+    const svg = kap.querySelector('svg'); const r = svg.getBoundingClientRect(); const olc = r.width / v.W;
+    const x = (e.clientX - r.left) / olc; const n = v.e.length;
+    const i = Math.max(0, Math.min(n - 1, Math.round((x - v.sl) / ((v.W - v.sl - v.sr) / Math.max(1, n - 1)))));
+    const X = v.sl + (n === 1 ? (v.W - v.sl - v.sr) / 2 : i * (v.W - v.sl - v.sr) / (n - 1)); const Y = d => v.ust + (v.mx - d) / (v.mx - v.mn) * (v.H - v.ust - v.alt);
+    const im = svg.querySelector('.imlec'); im.style.display = ''; const ln = im.querySelector('line'); ln.setAttribute('x1', X); ln.setAttribute('x2', X);
+    im.querySelectorAll('circle').forEach((c, k) => { c.setAttribute('cx', X); c.setAttribute('cy', Y(v.s[k].d[i])); });
+    const bic = v.b === 'sayi' ? (d => N(d)) : P;
+    const ip = kap.querySelector('.gr-ipucu');
+    ip.innerHTML = `<b>${v.e[i]}. gün</b>${v.s.map(s => `<div><i style="background:${s.r}"></i>${esc(s.a)} <b>${bic(s.d[i])}</b></div>`).join('')}`;
+    ip.style.display = 'block';
+    const sol = X * olc; const gen = ip.offsetWidth; ip.style.left = Math.max(0, Math.min(r.width - gen, sol - gen / 2)) + 'px';
   }
+  function grafikGizle(kap) { const im = kap.querySelector('.imlec'); if (im) im.style.display = 'none'; const ip = kap.querySelector('.gr-ipucu'); if (ip) ip.style.display = 'none'; }
+  // Pay dağılımı: sıralı yatay çubuklar (tek renk; değer ve yüzde yazıyla)
+  function dagilim(parcalar, renk, birim) {
+    const l = parcalar.filter(p => p.v > 0.5).sort((a, b) => b.v - a.v); const top = l.reduce((t, p) => t + p.v, 0) || 1; const mx = l.length ? l[0].v : 1;
+    if (!l.length) return '<p class="kucuk">Veri yok.</p>';
+    return l.map(p => `<div class="dg-sat"><div class="ksat"><span class="kucuk" style="flex:1">${esc(p.ad)}</span><b class="kucuk">${birim === 'sayi' ? N(p.v) : P(p.v)} · ${yuzde(p.v / top)}</b></div><div class="dg-cubuk"><i style="width:${Math.max(1.5, p.v / mx * 100).toFixed(1)}%;background:${renk}"></i></div></div>`).join('');
+  }
+  function halka(parcalar) { return dagilim(parcalar, GR.mavi); } // eski çağrılar için
   const cubuk = (oran, renk) => `<div class="bar" style="height:8px"><i style="width:${Math.max(0, Math.min(100, oran * 100)).toFixed(1)}%;background:${renk || 'var(--acc)'}"></i></div>`;
 
   // ================== Operasyon (canlı takip) ==================
@@ -1328,24 +1370,27 @@
 
   // ================== Finans grafikleri ==================
   function finansGrafikleri() {
-    const g = S.gecmis.slice(-30);
+    const donem = UI.finDonem || 30;
+    const g = S.gecmis.slice(-donem);
     if (!g.length) return '<div class="kart kucuk">İlk gün bitince burada kâr trendi, gelir kaynakları ve gider dağılımı grafikleri görünecek.</div>';
     const et = g.map(x => x.gun);
     const dun = g[g.length - 1].detay;
-    const gelirP = [{ ad: 'Teslimat', v: dun.gelir.teslim, renk: '#22c55e' }, { ad: 'Taşeron payı', v: dun.gelir.partner, renk: '#f59e0b' }, { ad: 'Kurumsal', v: dun.gelir.anlasma, renk: '#38bdf8' }, { ad: 'Diğer', v: dun.gelir.diger, renk: '#a855f7' }];
-    const giderAd = { maas: ['Maaşlar', '#ef4444'], yakit: ['Yakıt', '#f97316'], kira: ['Kiralar', '#eab308'], bakim: ['Bakım ve onarım', '#84cc16'], sigorta: ['Sigorta', '#06b6d4'], faiz: ['Faiz', '#8b5cf6'], ceza: ['Cezalar', '#ec4899'], tazminat: ['Tazminat', '#f43f5e'], yonetim: ['Genel yönetim', '#64748b'], diger: ['Diğer', '#94a3b8'] };
+    const gelirAd = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', tahsis: 'Araç kiralama', diger: 'Diğer' };
+    const gelirP = Object.entries(dun.gelir).map(([k, v]) => ({ ad: gelirAd[k] || k, v }));
+    const giderAd = { maas: ['Maaşlar', '#ef4444'], yakit: ['Yakıt', '#f97316'], kira: ['Kiralar', '#eab308'], bakim: ['Bakım ve onarım', '#84cc16'], sigorta: ['Sigorta', '#06b6d4'], faiz: ['Faiz', '#8b5cf6'], ceza: ['Cezalar', '#ec4899'], tazminat: ['Tazminat', '#f43f5e'], yonetim: ['Genel yönetim', '#64748b'], diger: ['Diğer', '#94a3b8'], yonetici: ['Yöneticiler', '#000'] };
     const giderP = Object.entries(dun.gider).filter(([k]) => k !== 'yatirim' && giderAd[k]).map(([k, v]) => ({ ad: giderAd[k][0], v, renk: giderAd[k][1] }));
     const topGelir = gelirP.reduce((t, p) => t + p.v, 0), topGider = giderP.reduce((t, p) => t + p.v, 0);
     const ort7 = g.slice(-7).reduce((t, x) => t + x.net, 0) / Math.min(7, g.length);
     const onceki7 = g.slice(-14, -7); const ortOnce = onceki7.length ? onceki7.reduce((t, x) => t + x.net, 0) / onceki7.length : null;
     const degisim = ortOnce ? (ort7 - ortOnce) / Math.abs(ortOnce || 1) : null;
     const subeler = Object.keys(S.sube).map(il => { const b = S.sube[il]; return { il, t: b.dunT, gec: b.dunT ? b.dunG / b.dunT : 0, kul: G.kabulOrani(S, il) }; }).sort((a, b) => b.t - a.t);
-    return `<div class="kart"><div class="ksat"><div class="kb"><b>Günlük işletme kârı</b><div class="kucuk">Son ${g.length} gün · 7 günlük ortalama ${P(ort7)}${degisim != null ? ` · <span class="${degisim >= 0 ? 'ok' : 'bad'}">${degisim >= 0 ? '▲' : '▼'} %${Math.abs(Math.round(degisim * 100))}</span>` : ''}</div></div></div>
-        ${cizgiGrafik([{ ad: 'Net kâr', renk: '#22c55e', d: g.map(x => x.net), alan: true }], et)}</div>
-      <div class="kart"><b>Gelir ve gider</b>${cizgiGrafik([{ ad: 'Gelir', renk: '#38bdf8', d: g.map(x => x.gelir) }, { ad: 'Gider (yatırım hariç)', renk: '#ef4444', d: g.map(x => x.gider) }], et, { h: 150 })}</div>
-      <div class="kart"><b>Dün gelir nereden geldi?</b><div style="margin-top:8px">${halka(gelirP, ['Gelir', kisaPara(topGelir)])}</div></div>
-      <div class="kart"><b>Dün para nereye gitti?</b><div style="margin-top:8px">${halka(giderP, ['Gider', kisaPara(topGider)])}</div></div>
-      <div class="kart"><b>Teslimat ve itibar</b>${cizgiGrafik([{ ad: 'Teslim', renk: '#ff7a1a', d: g.map(x => x.teslim) }], et, { h: 120 })}
+    const donemSec = `<div class="cipler" style="margin:-2px 0 10px">${[7, 14, 30].map(d => `<button class="cip ${donem === d ? 'on' : ''}" data-a="finDonem" data-x="${d}">Son ${d} gün</button>`).join('')}</div>`;
+    return `${donemSec}<div class="kart"><div class="ksat"><div class="kb"><b>Günlük işletme kârı</b><div class="kucuk">Son ${g.length} gün · 7 günlük ortalama ${P(ort7)}${degisim != null ? ` · <span class="${degisim >= 0 ? 'ok' : 'bad'}">${degisim >= 0 ? '▲' : '▼'} %${Math.abs(Math.round(degisim * 100))}</span>` : ''}</div></div></div>
+        ${cizgiGrafik([{ ad: 'Net kâr', renk: GR.turuncu, d: g.map(x => x.net), alan: true }], et)}</div>
+      <div class="kart"><b>Gelir ve gider</b>${cizgiGrafik([{ ad: 'Gelir', renk: GR.mavi, d: g.map(x => x.gelir) }, { ad: 'Gider (yatırım hariç)', renk: GR.turuncu, d: g.map(x => x.gider) }], et, { h: 160 })}</div>
+      <div class="kart"><div class="ksat"><b style="flex:1">Dün gelir nereden geldi?</b><b class="ok">${P(topGelir)}</b></div><div style="margin-top:6px">${dagilim(gelirP, GR.mavi)}</div></div>
+      <div class="kart"><div class="ksat"><b style="flex:1">Dün para nereye gitti?</b><b class="bad">${P(topGider)}</b></div><div style="margin-top:6px">${dagilim(giderP, GR.turuncu)}</div></div>
+      <div class="kart"><b>Teslimat ve itibar</b>${cizgiGrafik([{ ad: 'Teslim', renk: GR.su, d: g.map(x => x.teslim), alan: true }], et, { h: 130, birim: 'sayi' })}
         <div class="ksat" style="margin-top:6px"><span class="kucuk" style="flex:1">İtibar</span><b>${Math.round(S.itibar)}/100</b></div>${cubuk(S.itibar / 100, S.itibar >= 70 ? 'var(--ok)' : S.itibar >= 40 ? 'var(--warn)' : 'var(--bad)')}</div>
       <div class="kart"><b>Şube performansı (dün)</b>
         <div class="ksat kucuk" style="margin:8px 0 2px"><span style="flex:1">Şube</span><span style="width:62px;text-align:right">Teslim</span><span style="width:52px;text-align:right">Gecikme</span></div>
@@ -1777,6 +1822,7 @@
       case 'gizlilikFormu': hata(await G.Reklam.gizlilikFormu()); break;
       case 'patronGem': if (G.patronAktif(S) && gunlukHak(S.odul.patronTarih)) { S.odul.patronTarih = bugunTarih(); G.gemEkle(S, G.PATRON_GUNLUK_GEM); G.Ses('para'); toast(`${G.PATRON_GUNLUK_GEM} 💎 eklendi.`, 'basari'); kaydet(); ekranYenile(true); } break;
       case 'gemHarca': gemHarca(x); break;
+      case 'finDonem': UI.finDonem = +x; ekranYenile(true); break;
       case 'kpTip': UI.kpTip = x; ekranYenile(true); break;
       case 'kaplama': {
         const kp = G.KAPLAMA[x];
