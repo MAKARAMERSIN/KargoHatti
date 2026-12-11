@@ -408,6 +408,30 @@
     for (const k in top) top[k] /= Math.max(1, w);
     return top;
   }
+  function yatirimSheet() {
+    const ins = S.insaat; const kamp = G.kampanyaAktif(S);
+    const yuzdeEtki = (y, k) => Object.entries(y.etki).map(([tur, e]) => tur === 'anlasma' ? `+${e * k} anlaşma` : `${e < 1 ? '−' : '+'}${Math.round(Math.abs(1 - Math.pow(e, k)) * 1000) / 10}% ${({ bakim: 'bakım', risk: 'olay riski', talep: 'talep', yonetim: 'yönetim gideri', yakit: 'yakıt', kira: 'şube gideri' })[tur]}`).join(', ');
+    const kart = id => {
+      const y = G.YATIRIM[id]; const k = G.yatirimKademe(S, id); const n = G.yatirimSonraki(S, id); const max = y.fiyat.length;
+      const kilit = S.seviye < y.seviye; const buInsaat = ins && ins.id === id;
+      let alt;
+      if (kilit) alt = `<div class="kucuk" style="margin-top:6px">🔒 ${y.seviye}. seviyede açılır.</div>`;
+      else if (buInsaat) alt = hizlandirKart('insaat', 'x', `${ins.kademe}. kademe inşaatı`, 'İnşaat bitince etkisi hemen başlar. Süre uygulama kapalıyken de işler.');
+      else if (!n) alt = `<div class="kucuk ok" style="margin-top:6px">✓ En üst kademe</div>`;
+      else alt = `<div class="kucuk" style="margin-top:6px">${n.kademe}. kademede toplam etki: ${yuzdeEtki(y, n.kademe)} · ${n.saat} saat inşaat</div>
+        <div class="btnler" style="margin-top:6px"><button class="btn ${ins || S.para < n.fiyat ? 'kapali' : ''}" data-a="yatirimYap" data-x="${id}">${k ? 'Yükselt' : 'Yatırım yap'} · ${P(n.fiyat)}</button></div>`;
+      return `<div class="kart"${kilit ? ' style="opacity:.6"' : ''}><div class="ksat"><div class="kik">${y.ikon}</div><div class="kb"><b>${y.ad}</b><div class="kucuk">${y.aciklama}</div></div><span class="etiket ${k ? 'acc' : ''}">${k}/${max}</span></div>
+        ${k ? `<div class="kucuk" style="margin-top:6px">Şu anki etki: <b>${yuzdeEtki(y, k)}</b></div>` : ''}${alt}</div>`;
+    };
+    const kf = G.kampanyaFiyat(S);
+    const kampKart = `<div class="kart"><div class="ksat"><div class="kik">📺</div><div class="kb"><b>Ulusal reklam kampanyası</b><div class="kucuk">${G.KAMPANYA.gun} gün boyunca tüm şehirlerde talep %${Math.round((G.KAMPANYA.carpan - 1) * 100)} artar. Fiyat şube sayınla büyür.</div></div></div>
+      ${S.seviye < G.KAMPANYA.seviye ? `<div class="kucuk" style="margin-top:6px">🔒 ${G.KAMPANYA.seviye}. seviyede açılır.</div>` : kamp ? `<div class="kucuk ok" style="margin-top:6px">Kampanya sürüyor · ${Math.max(1, kamp.bitis - S.gun)} gün kaldı</div>` : `<div class="btnler" style="margin-top:6px"><button class="btn ${S.para < kf ? 'kapali' : ''}" data-a="kampanya">Kampanya başlat · ${P(kf)}</button></div>`}</div>`;
+    return {
+      baslik: '🏗️ Kurumsal yatırımlar',
+      html: `<p class="kucuk">Şirket genelinde kalıcı iyileştirmeler. Aynı anda tek inşaat yapılır; bitince etkisi tüm şubelerde başlar.</p>
+        ${kampKart}${Object.keys(G.YATIRIM).map(kart).join('')}`
+    };
+  }
   function prestijSheet() {
     const b = G.prestijBilesen(S); const p = S.prestij.puan || 0; const ki = G.prestijKademe(S); const sonraki = G.PRESTIJ_KADEME[ki + 1];
     const hedef = G.prestijHedef(S);
@@ -537,7 +561,7 @@
   }
   function aracListe(sofsuz) {
     const bakimGerek = S.arac.filter(a => a.durum < 60 || a.ariza > 0);
-    const bakimTop = bakimGerek.reduce((t, a) => t + G.bakimMaliyet(a) + (a.ariza > 0 ? Math.round(G.ARAC[a.tip].fiyat * 0.02) : 0), 0);
+    const bakimTop = bakimGerek.reduce((t, a) => t + G.bakimMaliyet(a, S) + (a.ariza > 0 ? Math.round(G.ARAC[a.tip].fiyat * 0.02 * G.yatirimCarpan(S, 'bakim')) : 0), 0);
     let liste = S.arac;
     if (UI.filtre === 'bakim') liste = bakimGerek;
     else if (UI.filtre === 'sofsuz') liste = S.arac.filter(a => !a.sofor);
@@ -580,7 +604,7 @@
   function aracSheet(id) {
     const a = S.arac.find(x => x.id === id); if (!a) { sheetKapat(); return { baslik: '', html: '' }; }
     const t = G.ARAC[a.tip]; const p = a.sofor && S.per.find(x => x.id === a.sofor);
-    const bm = G.bakimMaliyet(a) + (a.ariza > 0 ? Math.round(t.fiyat * 0.02) : 0);
+    const bm = G.bakimMaliyet(a, S) + (a.ariza > 0 ? Math.round(t.fiyat * 0.02 * G.yatirimCarpan(S, 'bakim')) : 0);
     const deger = Math.round(G.aracDeger(a));
     const uygunYer = [];
     if (t.yerel) Object.keys(S.sube).forEach(il => uygunYer.push({ v: 's:' + il, ad: ilAd(il) + ' şubesi' }));
@@ -776,7 +800,7 @@
   function subeListe() {
     const ts = G.taseronPayi(S);
     const sub = Object.keys(S.sube).sort((a, b) => (G.subeBekleyen(S, b) / Math.max(1, G.subeKapasite(S, b))) - (G.subeBekleyen(S, a) / Math.max(1, G.subeKapasite(S, a))));
-    return `<div class="btnler" style="margin-bottom:10px"><button class="btn ikincil" data-a="prestijAc">🏆 Prestij ${S.prestij.puan || 0} · ${G.PRESTIJ_KADEME[G.prestijKademe(S)].ad}</button><button class="btn ikincil" data-a="rakipAc">📊 Pazar · ${yuzde(genelPay().oyuncu || 0)}</button></div><div class="kart"><div class="izgara">
+    return `<div class="btnler" style="margin-bottom:10px"><button class="btn ikincil" data-a="prestijAc">🏆 Prestij ${S.prestij.puan || 0} · ${G.PRESTIJ_KADEME[G.prestijKademe(S)].ad}</button><button class="btn ikincil" data-a="rakipAc">📊 Pazar · ${yuzde(genelPay().oyuncu || 0)}</button></div><div class="btnler" style="margin:-4px 0 10px"><button class="btn ikincil" data-a="yatirimAc">🏗️ Kurumsal yatırımlar${S.insaat ? ' · ⏳ ' + sure(G.kalanSure(S, 'insaat')) : ''}</button></div><div class="kart"><div class="izgara">
         <div class="ist"><span class="kucuk">Şube</span><b>${G.subeSayisi(S)} / ${G.maxSube(S)}</b></div>
         <div class="ist"><span class="kucuk">İtibar</span><b class="${S.itibar >= 70 ? 'ok' : S.itibar < 40 ? 'bad' : ''}">${Math.round(S.itibar)}/100</b></div>
         <div class="ist"><span class="kucuk">Taşerondaki pay</span><b class="${ts > 0.7 ? 'warn' : ''}">${yuzde(ts)}</b></div>
@@ -1651,6 +1675,11 @@
       case 'spotKabul': if (!hata(G.spotKabul(S, +x))) { G.Ses('para'); toast('Spot yük kabul edildi; hat kuyruğuna eklendi.', 'basari'); kaydet(); ekranYenile(true); } break;
       case 'spotRed': G.spotRed(S, +x); ekranYenile(true); break;
       case 'prestijAc': sheetAc(prestijSheet, { canli: true }); break;
+      case 'yatirimAc': sheetAc(yatirimSheet, { canli: true }); break;
+      case 'yatirimYap': { const y = G.YATIRIM[x]; const n = G.yatirimSonraki(S, x); if (!y || !n) break;
+        if (!(await onay(`${y.ad} ${n.kademe}. kademe için ${P(n.fiyat)} ödenecek. İnşaat ${n.saat} saat sürer.`, 'Başlat'))) break;
+        if (!hata(G.yatirimBaslat(S, x))) { G.Ses('para'); kaydet(); toast('İnşaat başladı. 🏗️', 'basari'); sheetYenile(); ekranYenile(true); } break; }
+      case 'kampanya': if (!hata(G.kampanyaBaslat(S))) { G.Ses('para'); kaydet(); toast('Reklam kampanyası başladı! 📺', 'basari'); sheetYenile(); ekranYenile(true); } break;
       case 'rakipAc': sheetAc(rakipSheet, { canli: true }); break;
       case 'reklamOdul': await reklamOdul(x); break;
       // Görevler

@@ -21,6 +21,9 @@ function kontrol(s, an) {
   if (s.arac.some(a => a.yer.t === 'a' && !(s.tahsis || []).some(x => x.id === a.yer.id && x.aktif))) kaydet('sahipsiz tahsisli araç', an);
   if ((s.tahsis || []).some(x => x.aktif && G.tahsisliAraclar(s, x.id).length !== x.adet)) kaydet('tahsis araç sayısı tutarsız', an);
   if ((s.ihale || []).length > 2) kaydet('ihale sınırı aşıldı', an);
+  for (const k in (s.yatirim || {})) if (!G.YATIRIM[k] || !(s.yatirim[k] >= 0 && s.yatirim[k] <= G.YATIRIM[k].fiyat.length)) kaydet('yatırım kademesi bozuk', an);
+  if (s.insaat && (!G.YATIRIM[s.insaat.id] || s.insaat.kademe !== G.yatirimKademe(s, s.insaat.id) + 1)) kaydet('inşaat kaydı tutarsız', an);
+  if (s.etki.filter(e => e.kampanya).length > 1) kaydet('çift kampanya', an);
   if (s.anlasma.some(a => !(a.paket >= 0) || !(a.fiyat > 0))) kaydet('anlaşma verisi bozuk', an);
   for (const r of s.rakip || []) { if (!Number.isFinite(r.kasa) || Object.values(r.sube).some(g => !(g >= 1 && g <= 3))) kaydet('rakip verisi bozuk', an + ' ' + r.id); }
   const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
@@ -50,6 +53,9 @@ const EYLEM = {
   tahsisKabul: s => { const l = (s.tahsis || []).filter(x => !x.aktif); if (l.length) G.tahsisKabul(s, sec(l).id); },
   tahsisIptal: s => { const l = (s.tahsis || []).filter(x => x.aktif); if (l.length) G.tahsisIptal(s, sec(l).id); },
   tahsisUret: s => G.tahsisUret(s),
+  yatirim: s => G.yatirimBaslat(s, sec(Object.keys(G.YATIRIM))),
+  insaatBitir: s => G.sureKisalt(s, 'insaat', 'x', Math.random() < 0.5 ? null : 3600e3),
+  kampanya: s => G.kampanyaBaslat(s),
   ihaleUret: s => { s.prestij.puan = Math.max(s.prestij.puan || 0, 300); G.ihaleUret(s); },
   ihaleTeklif: s => { const l = s.ihale || []; if (l.length) { const x = sec(l); G.ihaleTeklif(s, x.id, Math.round(x.referans * (0.7 + Math.random() * 0.6))); } },
   spotRed: s => { if (s.spot && s.spot.length) G.spotRed(s, sec(s.spot).id); },

@@ -182,6 +182,18 @@
     { ad: 'Teknosa-Elektronik', sektor: 'Elektronik', tur: 'degerli' }, { ad: 'Medilog İlaç', sektor: 'İlaç ve sağlık', tur: 'soguk' },
     { ad: 'Oto Yedek Parça A.Ş.', sektor: 'Otomotiv', tur: 'normal' }, { ad: 'Cam ve Seramik Sanayi', sektor: 'Sanayi', tur: 'kirilabilir' }
   ];
+  // Kurumsal yatırımlar: şirket genelinde kalıcı, kademeli iyileştirmeler. İnşaat gerçek zamanlıdır, aynı anda tek inşaat yürür.
+  // etki: her kademede uygulanan çarpan (ör. yakit 0.95 → kademe 2'de 0.95² ≈ %9,75 indirim)
+  G.YATIRIM = {
+    atolye:   { ikon: '🔧', ad: 'Merkezi Bakım Atölyesi', seviye: 6,  fiyat: [5e6, 18e6, 50e6],  saat: [2, 6, 12],  etki: { bakim: 0.88 }, aciklama: 'Bakım ve onarım masrafları her kademede %12 düşer.' },
+    akademi:  { ikon: '🎓', ad: 'Şoför Akademisi',        seviye: 8,  fiyat: [8e6, 25e6, 70e6],  saat: [3, 8, 16],  etki: { risk: 0.88 },  aciklama: 'Kaza, arıza, ceza ve hırsızlık olasılığı her kademede %12 düşer.' },
+    yazilim:  { ikon: '💻', ad: 'Takip Yazılımı ve Çağrı Merkezi', seviye: 9, fiyat: [10e6, 30e6, 90e6], saat: [3, 8, 16], etki: { talep: 1.04 }, aciklama: 'Müşteri memnuniyeti artar; tüm şehirlerde gönderi talebi her kademede %4 yükselir.' },
+    merkez:   { ikon: '🏢', ad: 'Genel Müdürlük Binası',  seviye: 10, fiyat: [20e6, 60e6, 150e6, 350e6], saat: [4, 10, 18, 30], etki: { yonetim: 0.88, anlasma: 1 }, aciklama: 'Genel yönetim gideri her kademede %12 düşer, aynı anda yürütebileceğin anlaşma sayısı 1 artar.' },
+    yakit:    { ikon: '⛽', ad: 'Akaryakıt İstasyonu Ağı', seviye: 12, fiyat: [15e6, 45e6, 120e6], saat: [4, 10, 18], etki: { yakit: 0.95 }, aciklama: 'Tüm araçların yakıt gideri her kademede %5 düşer.' },
+    ges:      { ikon: '☀️', ad: 'Çatı Güneş Enerjisi (GES)', seviye: 15, fiyat: [25e6, 70e6, 180e6], saat: [6, 12, 24], etki: { kira: 0.92 }, aciklama: 'Şube elektrik ve kira giderleri her kademede %8 düşer.' }
+  };
+  // Ulusal reklam kampanyası: tekrar alınabilen, süreli talep artışı (şube sayısıyla pahalanır)
+  G.KAMPANYA = { seviye: 7, gun: 14, carpan: 1.08, taban: 1.5e6, subeBasi: 3.5e5 };
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

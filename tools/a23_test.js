@@ -64,7 +64,7 @@ const gunGec = (s, n) => { for (let i = 0; i < n; i++) G.ilerle(s, 24); };
   s.arac[s.arac.length - 1].yer = { t: 'a', id: 12345 };
   G.kayitDuzelt(s); test('Sahipsiz tahsisli araç garaja', s.arac[s.arac.length - 1].yer.t === 'g');
   const k = JSON.parse(JSON.stringify(G.yeniOyun('ankara'))); k.v = 6; delete k.tahsis; delete k.ihale;
-  G.kayitDuzelt(k); test('Göç v7', Array.isArray(k.tahsis) && Array.isArray(k.ihale) && k.v === 7, k.v);
+  G.kayitDuzelt(k); test('Göç v7', Array.isArray(k.tahsis) && Array.isArray(k.ihale) && k.v === G.KAYIT_SURUMU, k.v);
 }
 
 // ---------- İhaleler ----------

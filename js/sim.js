@@ -100,7 +100,7 @@
       para: G.BASLANGIC_PARA, gem: 20, xp: 0, seviye: 1, itibar: 55,
       gun: 1, saat: 8, mutlak: 8, kalanSaat: 0,
       sube: {}, hat: [], arac: [], per: [], aday: [], ikinciEl: [],
-      anlasma: [], teklif: [], spot: [], tahsis: [], ihale: [], rakip: null, prestij: { puan: 0 }, etki: [], bekleyenOlay: null, olayGecmis: {},
+      anlasma: [], teklif: [], spot: [], tahsis: [], ihale: [], yatirim: {}, insaat: null, rakip: null, prestij: { puan: 0 }, etki: [], bekleyenOlay: null, olayGecmis: {},
       gorev: null, basarim: {}, kredi: [],
       ist: { teslim: 0, gelir: 0, anlasma: 0, partner: 0, enYuksekGun: 0 },
       gunluk: null, gecmis: [], netSaatlik: 0,
@@ -199,10 +199,11 @@
   // Aynı anda yürüyebilecek ruhsat başvurusu: 2, 15. seviyede 3, 30. seviyede 4
   G.ruhsatSlot = s => 2 + Math.floor(s.seviye / 15);
   G.kurulumdakiler = s => Object.keys(s.sube).filter(il => s.sube[il].kurulum);
-  G.kalanSure = (s, tur, id) => { const x = tur === 'sube' ? s.sube[id] && s.sube[id].kurulum : (s.arac.find(a => a.id === id) || {}).teslim; return x ? Math.max(0, x - G.simdi()) : 0; };
+  G.kalanSure = (s, tur, id) => { const x = tur === 'insaat' ? s.insaat && s.insaat.bitis : tur === 'sube' ? s.sube[id] && s.sube[id].kurulum : (s.arac.find(a => a.id === id) || {}).teslim; return x ? Math.max(0, x - G.simdi()) : 0; };
   // Kalan süreyi kısaltır (reklam/elmas). ms verilmezse hemen bitirir.
   G.sureKisalt = function (s, tur, id, ms) {
-    if (tur === 'sube') { const b = s.sube[id]; if (!b || !b.kurulum) return false; b.kurulum = ms == null ? G.simdi() : b.kurulum - ms; }
+    if (tur === 'insaat') { if (!s.insaat) return false; s.insaat.bitis = ms == null ? G.simdi() : s.insaat.bitis - ms; }
+    else if (tur === 'sube') { const b = s.sube[id]; if (!b || !b.kurulum) return false; b.kurulum = ms == null ? G.simdi() : b.kurulum - ms; }
     else { const a = s.arac.find(x => x.id === id); if (!a || !a.teslim) return false; a.teslim = ms == null ? G.simdi() : a.teslim - ms; }
     G.zamanlayiciKontrol(s); return true;
   };
@@ -212,11 +213,12 @@
     for (const a of s.arac) if (a.teslim && a.teslim <= simdi) { delete a.teslim; gelen++; sonGelen = a; }
     if (gelen === 1) bildir(s, 'tamam', `${G.ARAC[sonGelen.tip].ad} (${sonGelen.plaka}) teslim edildi ve işe başladı.`);
     else if (gelen > 1) bildir(s, 'tamam', `${gelen} yeni araç teslim edildi ve işe başladı.`);
+    const ins = insaatKontrol(s);
     if (yol) yonlendirmeKur(s);
-    return yol || gelen > 0;
+    return yol || gelen > 0 || ins;
   };
   G.maxSube = s => Math.min(81, 2 + 2 * s.seviye);
-  G.maxAnlasma = s => 1 + Math.floor(s.seviye / 3);
+  G.maxAnlasma = s => 1 + Math.floor(s.seviye / 3) + yatirimCarpan(s, 'anlasma');
   G.xpGerek = L => Math.round(DENGE.xpTaban * Math.pow(L, DENGE.xpUs) * (1 + Math.max(0, L - DENGE.xpKirilma) * DENGE.xpEk));
   G.subedekiAraclar = (s, il) => s.arac.filter(a => a.yer.t === 's' && a.yer.il === il);
   G.hattakiAraclar = (s, id) => s.arac.filter(a => a.yer.t === 'h' && a.yer.id === id);
@@ -224,7 +226,7 @@
   G.garajdakiler = s => s.arac.filter(a => a.yer.t === 'g');
   G.subeAracSiniri = b => G.SUBE_ARAC_SINIRI[b.seviye];
   G.aracDeger = a => G.ARAC[a.tip].fiyat * 0.85 * Math.pow(0.997, a.yas) * (0.5 + a.durum / 200);
-  G.bakimMaliyet = a => Math.round(G.ARAC[a.tip].fiyat * 0.0015 * (100 - a.durum));
+  G.bakimMaliyet = (a, s) => Math.round(G.ARAC[a.tip].fiyat * 0.0015 * (100 - a.durum) * (s ? yatirimCarpan(s, 'bakim') : 1));
   // Şube sayısı arttıkça yeni şube pahalılaşır (ruhsat, kadro, yerel rekabet). Büyük şehirler daha pahalı.
   G.subeAcmaMaliyet = (s, il) => { const n = G.subeSayisi(s); return Math.round(DENGE.subeTaban * Math.pow(Math.max(0.5, popOlcek(il)), DENGE.subePop) * (1 + DENGE.subeDog * n + DENGE.subeKare * n * n) / 1000) * 1000; };
   // Genel yönetim gideri: ağ büyüdükçe koordinasyon maliyeti gelirden artan bir pay alır.
@@ -251,6 +253,7 @@
       if (e.bolge && G.IL[il].region !== e.bolge) continue;
       c *= e.carpan;
     }
+    if (tur === 'yakit' || tur === 'talep') c *= yatirimCarpan(s, tur);
     return c;
   }
   function gunlukTalep(s, il) {
@@ -529,6 +532,7 @@
         if (o.tur === 'onarim' && a.durum < 50) olas *= 1.5;
         if (h && (o.tur === 'onarim' || o.tur === 'ceza' || o.tur === 'yuk') && o.id !== 'park') olas *= G.ROTA[G.etkinRota(s, h)].risk;
         olas *= DON_ETKI[o.id] ? DON_ETKI[o.id](a) : 1;
+        if (o.tur === 'onarim' || o.tur === 'ceza' || o.tur === 'yuk') olas *= yatirimCarpan(s, 'risk');
         if (R() >= olas) continue;
         olayUygula(s, a, o, p);
         break;
@@ -795,11 +799,11 @@
 
     // 4) Sabit giderler (saatlik)
     let maas = 0; for (const p of s.per) maas += p.maas; G.giderEkle(s, 'maas', maas / 24 * etkiCarpan(s, 'maas'));
-    let kira = 0; for (const il of subeler) kira += G.subeKira(s, il); G.giderEkle(s, 'kira', kira / 24);
+    let kira = 0; for (const il of subeler) kira += G.subeKira(s, il); G.giderEkle(s, 'kira', kira / 24 * yatirimCarpan(s, 'kira'));
     const kpPrim = (G.KASKO[s.ayar.kaskoPaket] || G.KASKO.standart).prim;
     let sig = 0; for (const a of s.arac) sig += G.ARAC[a.tip].fiyat * (G.TRAFIK_SIGORTA + (a.kasko ? kpPrim : 0)); G.giderEkle(s, 'sigorta', sig / 24);
     const saatGelir = s.gunluk.gelir.teslim + s.gunluk.gelir.anlasma + (s.gunluk.gelir.partner || 0) + (s.gunluk.gelir.spot || 0) - gelirBas;
-    if (saatGelir > 0) G.giderEkle(s, 'yonetim', saatGelir * G.yonetimOran(s));
+    if (saatGelir > 0) G.giderEkle(s, 'yonetim', saatGelir * G.yonetimOran(s) * yatirimCarpan(s, 'yonetim'));
     const ysOran = (G.YUK_SIGORTA[s.ayar.yukSigorta] || G.YUK_SIGORTA.yok).oran; if (saatGelir > 0 && ysOran) G.giderEkle(s, 'sigorta', saatGelir * ysOran);
 
     // 4b) Yol olayları
@@ -810,7 +814,7 @@
       a.yas += 1 / 24;
       if (a.mola > 0) { a.mola -= 1; if (a.mola <= 0) { a.mola = 0; a.molaNeden = null; } }
       if (a.ariza > 0) { a.ariza -= 1; if (a.ariza <= 0) { a.ariza = 0; bildir(s, 'tamam', `${a.plaka} tamirden çıktı.`); } continue; }
-      if (s.ayar.otoBakim && s.seviye >= 3 && a.durum < 50) { const m = G.bakimMaliyet(a); if (s.para > m) { G.giderEkle(s, 'bakim', m); a.durum = 100; } }
+      if (s.ayar.otoBakim && s.seviye >= 3 && a.durum < 50) { const m = G.bakimMaliyet(a, s); if (s.para > m) { G.giderEkle(s, 'bakim', m); a.durum = 100; } }
       if (a.durum < 35 && a.sofor && R() < 0.02 * (35 - a.durum) / 35 * (a.zayif ? 2 : 1)) {
         a.ariza = rint(8, 24); a.durum = Math.max(a.durum, 20);
         bildir(s, 'uyari', `${a.plaka} (${G.ARAC[a.tip].ad}) arıza yaptı. Tamir ${a.ariza} saat sürecek.`);
@@ -927,6 +931,52 @@
     return null;
   };
   G.spotRed = (s, id) => { s.spot = (s.spot || []).filter(z => z.id !== id); };
+
+  // ================== Kurumsal yatırımlar ==================
+  G.yatirimKademe = (s, id) => (s.yatirim && s.yatirim[id]) || 0;
+  // tur için tüm yatırımların birleşik çarpanı (anlasma: toplanan ek sayı)
+  function yatirimCarpan(s, tur) {
+    let c = tur === 'anlasma' ? 0 : 1;
+    for (const id in G.YATIRIM) {
+      const e = G.YATIRIM[id].etki[tur]; const k = G.yatirimKademe(s, id); if (e === undefined || !k) continue;
+      if (tur === 'anlasma') c += e * k; else c *= Math.pow(e, k);
+    }
+    return c;
+  }
+  G.yatirimCarpan = yatirimCarpan;
+  G.yatirimSonraki = function (s, id) {
+    const y = G.YATIRIM[id]; const k = G.yatirimKademe(s, id);
+    if (!y || k >= y.fiyat.length) return null;
+    return { kademe: k + 1, fiyat: y.fiyat[k], saat: y.saat[k] };
+  };
+  G.yatirimBaslat = function (s, id) {
+    const y = G.YATIRIM[id]; if (!y) return 'Yatırım bulunamadı.';
+    if (s.seviye < y.seviye) return `${y.ad} için ${y.seviye}. seviye gerekir.`;
+    if (s.insaat) return `Şu an ${G.YATIRIM[s.insaat.id].ad} inşaatı sürüyor. Aynı anda tek inşaat yapılabilir.`;
+    const n = G.yatirimSonraki(s, id); if (!n) return 'Bu yatırım en üst kademede.';
+    if (s.para < n.fiyat) return `Yeterli para yok (${G.para(n.fiyat)} gerekir).`;
+    G.giderEkle(s, 'yatirim', n.fiyat);
+    s.insaat = { id, kademe: n.kademe, bitis: G.simdi() + n.saat * 3600e3, sure: n.saat * 3600e3 };
+    return null;
+  };
+  function insaatKontrol(s) {
+    if (!s.insaat || s.insaat.bitis > G.simdi()) return false;
+    const x = s.insaat; s.insaat = null;
+    s.yatirim = s.yatirim || {}; s.yatirim[x.id] = Math.max(G.yatirimKademe(s, x.id), x.kademe);
+    xpEkle(s, 500 * x.kademe); s.ist.yatirim = (s.ist.yatirim || 0) + 1;
+    bildir(s, 'tamam', `${G.YATIRIM[x.id].ikon} ${G.YATIRIM[x.id].ad} ${x.kademe}. kademe tamamlandı ve devreye girdi.`);
+    return true;
+  }
+  G.kampanyaFiyat = s => Math.round((G.KAMPANYA.taban + G.KAMPANYA.subeBasi * G.subeSayisi(s)) / 1e4) * 1e4;
+  G.kampanyaAktif = s => (s.etki || []).find(e => e.kampanya);
+  G.kampanyaBaslat = function (s) {
+    if (s.seviye < G.KAMPANYA.seviye) return `Reklam kampanyası ${G.KAMPANYA.seviye}. seviyede açılır.`;
+    if (G.kampanyaAktif(s)) return 'Zaten süren bir kampanya var.';
+    const f = G.kampanyaFiyat(s); if (s.para < f) return `Yeterli para yok (${G.para(f)} gerekir).`;
+    G.giderEkle(s, 'yatirim', f);
+    s.etki.push({ tur: 'talep', carpan: G.KAMPANYA.carpan, bitis: s.gun + G.KAMPANYA.gun, ad: 'Ulusal reklam kampanyası', kampanya: true });
+    return null;
+  };
 
   // ================== Araç tahsisli anlaşmalar ==================
   // Firma belirli sayıda aracı belirli süre kiralar: günlük sabit ücret (yakıt müşteriden), maaş ve aşınma senden.
@@ -1256,7 +1306,7 @@
   };
   G.bakimYap = function (s, id, bedava) {
     const a = s.arac.find(x => x.id === id); if (!a) return 'Araç yok.';
-    const m = bedava ? 0 : G.bakimMaliyet(a) + (a.ariza > 0 ? Math.round(G.ARAC[a.tip].fiyat * 0.02) : 0);
+    const m = bedava ? 0 : G.bakimMaliyet(a, s) + (a.ariza > 0 ? Math.round(G.ARAC[a.tip].fiyat * 0.02 * yatirimCarpan(s, 'bakim')) : 0);
     if (s.para < m) return 'Kasada yeterli para yok.';
     G.giderEkle(s, 'bakim', m); a.durum = 100; a.ariza = 0; gorevIlerle(s, 'bakim', 1); return null;
   };
@@ -1264,7 +1314,7 @@
     let toplam = 0, n = 0;
     for (const a of s.arac) {
       if (a.durum >= esik && a.ariza <= 0) continue;
-      const m = bedava ? 0 : G.bakimMaliyet(a) + (a.ariza > 0 ? Math.round(G.ARAC[a.tip].fiyat * 0.02) : 0);
+      const m = bedava ? 0 : G.bakimMaliyet(a, s) + (a.ariza > 0 ? Math.round(G.ARAC[a.tip].fiyat * 0.02 * yatirimCarpan(s, 'bakim')) : 0);
       if (s.para < m) break;
       G.giderEkle(s, 'bakim', m); a.durum = 100; a.ariza = 0; toplam += m; n++;
     }
@@ -1594,7 +1644,7 @@
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
   // ================== Kayıt doğrulama ve sürüm göçü ==================
-  G.KAYIT_SURUMU = 7;
+  G.KAYIT_SURUMU = 8;
   // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
   G.kayitHatasi = function (s) {
     if (!s || typeof s !== 'object') return 'nesne değil';
@@ -1647,7 +1697,8 @@
     },
     5: function (s) { if (!s.rakip) rakipKur(s); },
     6: function (s) { s.prestij = s.prestij || { puan: 0 }; s.prestij.puan = G.prestijHedef(s); (s.anlasma || []).forEach(a => { a.tur = a.tur || 'normal'; }); (s.teklif || []).forEach(a => { a.tur = a.tur || 'normal'; }); },
-    7: function (s) { s.tahsis = s.tahsis || []; s.ihale = s.ihale || []; }
+    7: function (s) { s.tahsis = s.tahsis || []; s.ihale = s.ihale || []; },
+    8: function (s) { s.yatirim = s.yatirim || {}; s.insaat = s.insaat || null; }
   };
 
   // Kayıt sürümü yükseltme / eksik alan tamamlama
@@ -1669,6 +1720,11 @@
     s.gem = Math.max(0, Math.floor(s.gem));
     s.boost = s.boost || { bitis: 0 };
     s.prestij = s.prestij || { puan: 0 }; s.tahsis = s.tahsis || []; s.ihale = s.ihale || [];
+    // Yatırım kademeleri: tam sayı ve tavan içinde; bozuk inşaat kaydı silinir
+    s.yatirim = (s.yatirim && typeof s.yatirim === 'object') ? s.yatirim : {};
+    for (const k in s.yatirim) { if (!G.YATIRIM[k]) delete s.yatirim[k]; else s.yatirim[k] = clamp(Math.floor(+s.yatirim[k] || 0), 0, G.YATIRIM[k].fiyat.length); }
+    if (s.insaat && (!G.YATIRIM[s.insaat.id] || !Number.isFinite(s.insaat.bitis) || !(s.insaat.kademe >= 1) || s.insaat.kademe > G.YATIRIM[s.insaat.id].fiyat.length)) s.insaat = null;
+    if (s.insaat === undefined) s.insaat = null;
     s.spot = s.spot || []; Object.keys(s.sube).forEach(il => { s.sube[il].depo = s.sube[il].depo || 1; }); if (s.gunluk && s.gunluk.gelir) s.gunluk.gelir.spot = s.gunluk.gelir.spot || 0;
     s.bildirim = s.bildirim || []; s.etki = s.etki || []; s.kredi = s.kredi || []; s.yolLog = s.yolLog || [];
     s.hat.forEach(h => { h.yolda = h.yolda || []; h.qAB = h.qAB || []; h.qBA = h.qBA || []; });
