@@ -27,6 +27,9 @@ function kontrol(s, an) {
   if (s.etkinlik && (!(s.etkinlik.puan >= 0) || s.etkinlik.gunPuan > G.ETKINLIK_GUN_TAVAN)) kaydet('etkinlik puanı bozuk', an);
   if (s.sezon && !(s.sezon.puan >= 0)) kaydet('sezon puanı bozuk', an);
   if (!G.BINA[s.bina.secili] || !s.bina.sahip.standart) kaydet('bina kozmetiği bozuk', an);
+  if (s.arac.some(a => a.yer.t === 'u' && (!s.dis || !s.dis[a.yer.id] || a.tip !== 'tir'))) kaydet('kapıdaki araç tutarsız', an);
+  if (!(s.kur >= 0.8 && s.kur <= 1.3)) kaydet('kur sınır dışı', an);
+  if ((s.rakip || []).some(r => r.iflas && Object.keys(r.sube || {}).length)) kaydet('iflas eden rakipte şube kaldı', an);
   for (const r in (s.yonetici || {})) { const y = s.yonetici[r]; if (!G.YONETICI[r] || !(y.yildiz >= 1 && y.yildiz <= 5) || !(y.maas > 0)) kaydet('yönetici kaydı bozuk', an); }
   for (const k in (s.ayar.politika || {})) if (!G.POLITIKA[k] || !G.POLITIKA[k].sec.some(x => x[0] === s.ayar.politika[k])) kaydet('politika bozuk', an);
   if (s.anlasma.some(a => !(a.paket >= 0) || !(a.fiyat > 0))) kaydet('anlaşma verisi bozuk', an);
@@ -62,6 +65,11 @@ const EYLEM = {
   insaatBitir: s => G.sureKisalt(s, 'insaat', 'x', Math.random() < 0.5 ? null : 3600e3),
   kampanya: s => G.kampanyaBaslat(s),
   giris: s => G.girisAl(s),
+  kapiAc: s => { const ids = Object.keys(G.KAPI); G.kapiAc(s, sec(ids)); },
+  kapiTir: s => { const ids = Object.keys(s.dis || {}); const t2 = s.arac.filter(a => a.tip === 'tir'); if (ids.length && t2.length) G.kapiAracVer(s, sec(ids), sec(t2).id); },
+  kapiCek: s => { const a = s.arac.filter(x => x.yer.t === 'u'); if (a.length) G.kapiAracCek(s, sec(a).id); },
+  rakipAl: s => { const r = (s.rakip || []).filter(x => !x.iflas); if (r.length) G.rakipSatinAl(s, sec(r).id); },
+  holding: s => { G.holdingKur(s); if (s.holding) G.istirakAl(s, sec(Object.keys(G.ISTIRAK))); },
   etkinlikOdul: s => { if (s.etkinlik) s.etkinlik.puan += 200; G.etkinlikOdulAl(s, sec(G.ETKINLIK_KADEME).id); },
   sezonOdul: s => { G.sezonPuanEkle(s, 300); G.sezonOdulAl(s, Math.floor(Math.random() * 22) - 1); },
   yonAl: s => { if (!s.yonAday) G.yonAdayYenile(s); const r = sec(Object.keys(G.YONETICI)); const l = s.yonAday[r] || []; if (l.length) G.yonIseAl(s, r, sec(l).id); },

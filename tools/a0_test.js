@@ -3,6 +3,8 @@
 // Kullanım: node tools/a0_test.js
 const fs = require('fs'), path = require('path');
 global.window = global;
+// Sabit tohumlu rastgele sayı üreteci: olasılık testleri her makinede aynı sonucu verir
+let _tohum = 5; Math.random = () => { _tohum = (_tohum + 0x6D2B79F5) | 0; let x = Math.imul(_tohum ^ (_tohum >>> 15), 1 | _tohum); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 global.location = { search: '' };
 global.document = { addEventListener() {}, hidden: false };
 

@@ -261,6 +261,18 @@
   G.SEZON_HAFTA = 4;
   // 20 kademe, her 150 puanda bir. 10. kademe sezon kaplaması, 20. kademe sezon binası; diğerleri elmas.
   G.SEZON_KADEME = Array.from({ length: 20 }, (_, i) => ({ puan: (i + 1) * 150, gem: i === 9 || i === 19 ? 0 : [5, 5, 8, 5, 10, 5, 8, 5, 12][i % 9] + (i >= 10 ? 4 : 0), kozmetik: i === 9 ? 'kaplama' : i === 19 ? 'bina' : null })); // bir gerçek günde kazanılabilecek en fazla puan
+  // Uluslararası kapılar: sınır kapıları (kara) ve limanlar (deniz, Ro-Ro gemisiyle tır taşıma).
+  // km: tek yön ortalama sefer uzaklığı; bekle: gümrük ve gemi bekleme (saat); fiyat: paket başı (₺, kur 1.0'da); talep: günlük paket (taban)
+  G.KAPI = {
+    kapikule:  { ad: 'Kapıkule Sınır Kapısı', il: 'edirne',   tur: 'kara',  hedef: 'Avrupa Birliği', bayrak: '🇪🇺', km: 1400, bekle: 10, fiyat: 900, talep: 4500, acilis: 60e6 },
+    sarp:      { ad: 'Sarp Sınır Kapısı',     il: 'artvin',   tur: 'kara',  hedef: 'Kafkasya',       bayrak: '🏔️', km: 700,  bekle: 8,  fiyat: 650, talep: 2000, acilis: 30e6 },
+    gurbulak:  { ad: 'Gürbulak Sınır Kapısı', il: 'agri',     tur: 'kara',  hedef: 'İran',           bayrak: '🌄', km: 1100, bekle: 14, fiyat: 700, talep: 2500, acilis: 35e6 },
+    habur:     { ad: 'Habur Sınır Kapısı',    il: 'sirnak',   tur: 'kara',  hedef: 'Irak',           bayrak: '🏜️', km: 600,  bekle: 16, fiyat: 620, talep: 3000, acilis: 30e6 },
+    ambarli:   { ad: 'Ambarlı Limanı',        il: 'istanbul', tur: 'deniz', hedef: 'Karadeniz ülkeleri', bayrak: '⚓', km: 900, bekle: 20, fiyat: 760, talep: 4000, acilis: 80e6 },
+    alsancak:  { ad: 'Alsancak Limanı',       il: 'izmir',    tur: 'deniz', hedef: 'Akdeniz Avrupası', bayrak: '⚓', km: 1300, bekle: 22, fiyat: 880, talep: 3500, acilis: 70e6 },
+    mersin:    { ad: 'Mersin Limanı',         il: 'mersin',   tur: 'deniz', hedef: 'Orta Doğu ve Kuzey Afrika', bayrak: '⚓', km: 1000, bekle: 20, fiyat: 720, talep: 4000, acilis: 70e6 }
+  };
+  G.ULUSLARARASI = { seviye: 26, subeSeviye: 3, gumrukPaket: 35, roroKm: 1.8 }; // gümrük: paket başı; Ro-Ro: km başı tır başına gemi ücreti (₺ × tır yakıt/km)
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

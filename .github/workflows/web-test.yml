@@ -31,6 +31,8 @@ jobs:
         run: node tools/a25_test.js
       - name: A3 (kozmetik, giriş ödülü, etkinlik, sezon)
         run: node tools/a3_test.js
+      - name: A4 (rakip satın alma, uluslararası, holding)
+        run: node tools/a4_test.js
       - name: Kod kontrolü
         run: node tools/kod_kontrol.js
       - name: Rastgele eylem testi
