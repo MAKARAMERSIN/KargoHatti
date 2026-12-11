@@ -149,6 +149,96 @@
     g.userData.yuk = b.max.y - b.min.y;
     return g;
   }
+  // ---------- 3D şube sahnesi ----------
+  // p: seviye, merkez, ayirim, depo, kurulum; araclar: [{tip, renk, yerel}] (şubedeki araçlar, en fazla 10)
+  function subeSahne(p, araclar) {
+    const g = new T.Group(); const sv = p.seviye || 1;
+    const W = 12 + sv * 2.6, Dp = 9 + sv * 0.9, H = 4.2 + sv * 0.7;
+    // zemin: asfalt alan, park çizgileri, çevre yolu, çimen
+    const cim = new T.Mesh(new T.CylinderGeometry(W * 1.55, W * 1.6, 0.3, 48), m('#2d4a2f', { roughness: 0.95 })); cim.position.y = -0.2; cim.receiveShadow = true; g.add(cim);
+    const asfalt = new T.Mesh(new T.BoxGeometry(W + 22, 0.1, Dp + 26), m('#3a3f4a', { roughness: 0.92 })); asfalt.position.set(0, -0.02, 3); asfalt.receiveShadow = true; g.add(asfalt);
+    const yol = new T.Mesh(new T.TorusGeometry(W * 1.2, 1.6, 4, 64), m('#2e323b', { roughness: 0.9 })); yol.rotation.x = Math.PI / 2; yol.scale.z = 0.05; yol.position.y = 0.02; yol.receiveShadow = true; g.add(yol);
+    for (let k = 0; k < 8; k++) kutu(g, 0.12, 0.02, 4, -W / 2 - 6 + k * 0, 0.04, 0, m('#e8e8e8'));
+    // bina
+    const yapi = new T.Group(); g.add(yapi);
+    const ana = kutu(yapi, W, H, Dp, 0, H / 2, -2, m('#dde2ea', { roughness: 0.55 }));
+    kutu(yapi, W + 0.4, 0.45, Dp + 0.4, 0, H + 0.22, -2, m('#59637a'));
+    kutu(yapi, W + 0.05, 0.9, Dp + 0.05, 0, H * 0.78, -2, m('#ff7a1a', { emissive: '#ff7a1a', emissiveIntensity: 0.25, roughness: 0.4 }));
+    // logo kutusu (ön cephe)
+    kutu(yapi, Math.min(7, W * 0.4), 1.4, 0.15, 0, H * 0.78 + 1.25, -2 + Dp / 2 + 0.1, m('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.25 }));
+    kutu(yapi, 1.1, 1.1, 0.18, -Math.min(7, W * 0.4) / 2 + 0.9, H * 0.78 + 1.25, -2 + Dp / 2 + 0.14, m('#ff7a1a', { emissive: '#ff7a1a', emissiveIntensity: 0.5 }));
+    // çatı üniteleri ve ışıklık
+    for (let k = 0; k < Math.min(6, 1 + sv); k++) kutu(yapi, 1.2, 0.7, 1.2, -W / 2 + 2 + k * (W - 4) / Math.max(1, Math.min(6, 1 + sv) - 1 || 1), H + 0.8, -2 - Dp / 4, m('#aeb6c4', { metalness: 0.6 }));
+    kutu(yapi, W * 0.6, 0.1, 1.4, 0, H + 0.5, -2 + Dp / 6, m('#9fd0ff', { emissive: '#4a90e2', emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.5 }));
+    // yükleme kapıları ve rampalar (seviyeye göre)
+    const kapiN = Math.min(8, 2 + sv); const kapiAra = W / (kapiN + 0.4); const kapilar = [];
+    for (let k = 0; k < kapiN; k++) {
+      const x = -W / 2 + kapiAra * (k + 0.7);
+      kutu(yapi, kapiAra * 0.62, 2.6, 0.12, x, 1.9, -2 + Dp / 2 + 0.06, m('#4a5366', { roughness: 0.6 }));
+      for (let s = 0; s < 5; s++) kutu(yapi, kapiAra * 0.62, 0.04, 0.14, x, 0.8 + s * 0.5, -2 + Dp / 2 + 0.08, m('#5f6a80'));
+      kutu(yapi, kapiAra * 0.7, 0.8, 1.2, x, 0.4, -2 + Dp / 2 + 0.6, m('#6b7487'));
+      kutu(yapi, 0.18, 0.18, 0.06, x, 3.45, -2 + Dp / 2 + 0.1, m(k % 2 ? '#22c55e' : '#f59e0b', { emissive: k % 2 ? '#22c55e' : '#f59e0b', emissiveIntensity: 1 }));
+      kapilar.push(x);
+    }
+    // depo genişlemesi: yan tarafta raf/silo modülleri
+    const dp = p.depo || 1;
+    for (let k = 1; k < dp; k++) { const ek = kutu(yapi, 4.5, H * 0.85, Dp * 0.7, W / 2 + 2.4 + (k - 1) * 4.8, H * 0.425, -3, m('#cfd5df')); kutu(yapi, 4.6, 0.3, Dp * 0.72, W / 2 + 2.4 + (k - 1) * 4.8, H * 0.85 + 0.15, -3, m('#59637a')); ek.userData.ek = true; }
+    // ayırım bandı: yandan dışarı uzanan konveyör ve akan paketler
+    const paketler = [];
+    if (p.ayirim) {
+      const bx = -W / 2 - 1.6; kutu(yapi, 1.6, 0.25, Dp + 4, bx, 1.6, 0, m('#2b3240', { metalness: 0.4 }));
+      for (let k = -1; k <= 1; k += 2) kutu(yapi, 0.1, 1.6, 0.1, bx + k * 0.6, 0.8, Dp / 2, m('#8a93a6'));
+      kutu(yapi, 0.1, 1.6, 0.1, bx, 0.8, -Dp / 2, m('#8a93a6'));
+      for (let k = 0; k < 9; k++) { const pk = kutu(yapi, 0.7, 0.55, 0.7, bx, 1.98, 0, m(k % 3 === 0 ? '#c8a26a' : '#d8b57e', { roughness: 0.9 })); pk.userData.u = k / 9; paketler.push({ pk, bx }); }
+    }
+    // aktarma merkezi: hangar, kule, uçak park yeri
+    let radar = null;
+    if (p.merkez) {
+      const hx = -W / 2 - 12;
+      const hangar = new T.Mesh(new T.CylinderGeometry(6, 6, 14, 24, 1, false, 0, Math.PI), m('#c9d1de', { side: T.DoubleSide, metalness: 0.5, roughness: 0.4 }));
+      hangar.rotation.z = Math.PI / 2; hangar.rotation.y = Math.PI / 2; hangar.position.set(hx, 0, -4); g.add(hangar);
+      kutu(g, 0.2, 5.8, 12, hx, 2.9, -4 + 7, m('#4a5366'));
+      kutu(g, 4, 0.03, 30, hx, 0.05, 14, m('#2a2e36'));
+      for (let k = 0; k < 6; k++) kutu(g, 0.3, 0.04, 2, hx, 0.08, 4 + k * 4, m('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.3 }));
+      const kx = W / 2 + 4 + (dp - 1) * 4.8; kutu(g, 1.2, 12, 1.2, kx, 6, -Dp / 2 - 4, m('#e6ebf3'));
+      kutu(g, 3, 1.6, 3, kx, 12.6, -Dp / 2 - 4, m('#7fc4ff', { emissive: '#3a8be0', emissiveIntensity: 0.6, roughness: 0.1, metalness: 0.6 }));
+      radar = kutu(g, 2.4, 0.15, 0.4, kx, 14, -Dp / 2 - 4, m('#dfe5ee'));
+    }
+    // kurulum: yarım bina, iskele ve vinç
+    let vinc = null;
+    if (p.kurulum) {
+      yapi.scale.y = 0.45;
+      for (let k = 0; k < 6; k++) kutu(g, 0.15, H * 0.9, 0.15, -W / 2 + k * W / 5, H * 0.45, -2 + Dp / 2 + 1, m('#f5b301'));
+      kutu(g, 0.6, 18, 0.6, W / 2 + 3, 9, 2, m('#f5b301'));
+      vinc = new T.Group(); vinc.position.set(W / 2 + 3, 18, 2); g.add(vinc);
+      kutu(vinc, 16, 0.5, 0.5, -5, 0, 0, m('#f5b301')); kutu(vinc, 0.05, 6, 0.05, -10, -3, 0, KOYU()); kutu(vinc, 1.2, 1, 1.2, -10, -6.2, 0, m('#7a5a2a'));
+    }
+    // ağaçlar ve çit
+    const R = W * 1.45;
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + 0.2; const x = Math.cos(a) * R, z = Math.sin(a) * R; const gv = new T.Mesh(new T.CylinderGeometry(0.2, 0.25, 1.6, 6), m('#5b4632')); gv.position.set(x, 0.8, z); g.add(gv); const ys = new T.Mesh(new T.ConeGeometry(1.3, 3, 8), m(k % 2 ? '#2f6b3a' : '#3c7d45', { roughness: 0.9 })); ys.position.set(x, 2.9, z); g.add(ys); }
+    // araçlar: büyük olanlar rampaya yanaşır, küçükler yan parka, bir kısmı çevre yolunda dolaşır
+    const buyuk = araclar.filter(a => a.tip === 'tir' || a.tip === 'kamyon' || a.tip === 'kamyonet');
+    const kucuk = araclar.filter(a => !buyuk.includes(a) && a.tip !== 'ucak');
+    const dolasan = [];
+    buyuk.slice(0, kapiN).forEach((a, k) => { const md = modelKur(a.tip, a.renk, {}); md.scale.setScalar(a.tip === 'tir' ? 0.75 : 0.85); md.rotation.y = Math.PI; md.position.set(kapilar[k], 0, -2 + Dp / 2 + 1.2 + md.userData.boy * 0.42 * md.scale.x); g.add(md); });
+    kucuk.forEach((a, k) => {
+      const md = modelKur(a.tip, a.renk, {}); md.scale.setScalar(0.9);
+      if (k % 2 === 0) { const s = Math.floor(k / 2); md.rotation.y = Math.PI / 2; md.position.set(W / 2 + 4 + (dp - 1) * 4.8 + 2, 0, Dp / 2 + 4 + s * 3.2); g.add(md); }
+      else { const kap = new T.Group(); kap.add(md); md.position.set(0, 0, 0); g.add(kap); dolasan.push({ kap, faz: k * 1.3, hiz: 0.00012 + k * 0.00001 }); }
+    });
+    if (p.merkez && araclar.some(a => a.tip === 'ucak')) { const u = modelKur('ucak', araclar.find(a => a.tip === 'ucak').renk, {}); u.scale.setScalar(0.9); u.position.set(-W / 2 - 12, 0, 14); g.add(u); }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    cim.castShadow = false; asfalt.castShadow = false; yol.castShadow = false;
+    g.userData.anim = t => {
+      for (const d of dolasan) { const a = t * d.hiz + d.faz; const r = W * 1.2; d.kap.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); d.kap.rotation.y = -a; }
+      for (const { pk } of paketler) { pk.userData.u = (pk.userData.u + 0.0016) % 1; pk.position.z = -Dp / 2 - 2 + pk.userData.u * (Dp + 4); }
+      if (radar) radar.rotation.y = t * 0.002;
+      if (vinc) vinc.rotation.y = Math.sin(t / 2200) * 0.8;
+    };
+    g.userData.boy = W * 1.55; g.userData.yuk = H * 1.2; g.userData.sahne = true;
+    return g;
+  }
+
   window.G3D_modelKur = modelKur; // şube sahnesi de aynı modelleri kullanır
 
   // ---------- Sahne ----------
@@ -169,7 +259,7 @@
     const s = new T.Scene(); D.sahne = s;
     D.kamera = new T.PerspectiveCamera(30, 2, 0.5, 500);
     s.add(new T.HemisphereLight('#dbe7ff', '#20283a', 1.3));
-    const g = new T.DirectionalLight('#fff4e0', 2.4); g.position.set(6, 12, 8); g.castShadow = true; g.shadow.mapSize.set(1024, 1024);
+    const g = new T.DirectionalLight('#fff4e0', 2.4); g.position.set(6, 12, 8); g.castShadow = true; g.shadow.mapSize.set(1536, 1536); D.isik = g;
     const sc = g.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60; g.shadow.bias = -0.0005; s.add(g);
     const arka = new T.DirectionalLight('#7fb2ff', 0.9); arka.position.set(-8, 5, -10); s.add(arka);
     // kaide: koyu disk + turuncu ince halka + yumuşak gölge
@@ -186,11 +276,22 @@
     el.addEventListener('pointermove', e => { if (!D.surukle) return; const dx = e.clientX - D.surukle.x; D.aci = D.surukle.aci + dx * 0.012; const n = performance.now(); D.hiz = (e.clientX - D.surukle.son) * 0.012 / Math.max(1, n - D.surukle.t) * 16; D.surukle.son = e.clientX; D.surukle.t = n; });
     const bit = () => { D.surukle = null; }; el.addEventListener('pointerup', bit); el.addEventListener('pointercancel', bit); el.addEventListener('pointerleave', bit);
   }
-  function modelDegistir(tip, renk, don) {
-    const anahtar = tip + '|' + renk + '|' + Object.keys(don).sort().join(',');
+  function modelDegistir(tip, renk, don, ham) {
+    const anahtar = ham || (tip + '|' + renk + '|' + Object.keys(don).sort().join(','));
     if (anahtar === D.anahtar) return; D.anahtar = anahtar;
     if (D.arac) D.sahne.remove(D.arac);
-    D.arac = modelKur(tip, renk, don); D.sahne.add(D.arac);
+    if (tip === 'sube') { // renk: "seviye,merkez,ayirim,depo,kurulum", don: araç listesi "tip:renk;..."
+      const [sv, mz, ay, dp, kr] = renk.split(',').map(Number);
+      const ar = String(don).split(';').filter(Boolean).map(x => { const [tp, rk] = x.split(':'); return { tip: tp, renk: rk }; });
+      D.arac = subeSahne({ seviye: sv, merkez: !!mz, ayirim: !!ay, depo: dp, kurulum: !!kr }, ar);
+      D.kaide.visible = false;
+      // sahnede gölge alanı büyür
+      const sc = D.isik.shadow.camera; const r = D.arac.userData.boy * 0.6; sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.far = 200; sc.updateProjectionMatrix(); D.isik.position.set(r * 0.5, r * 1.1, r * 0.7);
+    } else {
+      D.arac = modelKur(tip, renk, don); D.kaide.visible = true;
+      const sc = D.isik.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.far = 60; sc.updateProjectionMatrix(); D.isik.position.set(6, 12, 8);
+    }
+    D.sahne.add(D.arac);
     const boy = D.arac.userData.boy; D.boy = boy;
     const kr = boy * 0.62; D.kaide.scale.set(kr, 1, kr); D.golge.scale.set(1.7, 1.7, 1);
   }
@@ -201,7 +302,8 @@
     const boy = D.boy; const yuk = (D.arac && D.arac.userData.yuk) || 2;
     const yar = boy * 0.72; const vf = T.MathUtils.degToRad(D.kamera.fov) / 2; const hf = Math.atan(Math.tan(vf) * D.kamera.aspect);
     const mesafe = Math.max(yar / Math.sin(Math.min(vf * 1.25, hf)), 6);
-    D.kamera.position.set(0, yuk * 0.5 + mesafe * 0.3, mesafe);
+    const sah = D.arac && D.arac.userData.sahne;
+    D.kamera.position.set(0, yuk * 0.5 + mesafe * (sah ? 0.62 : 0.3), mesafe * (sah ? 0.82 : 1));
     D.kamera.lookAt(0, yuk * 0.38, 0);
   }
   function dongu(t) {
@@ -210,8 +312,8 @@
     requestAnimationFrame(dongu);
     if (document.visibilityState === 'hidden') return;
     const dt = Math.min(64, t - (D.son || t)); D.son = t;
-    if (!D.surukle) { if (Math.abs(D.hiz) > 0.0005) { D.aci += D.hiz; D.hiz *= 0.94; } else D.aci += dt * 0.00035; }
-    if (D.arac) D.arac.rotation.y = D.aci;
+    if (!D.surukle) { if (Math.abs(D.hiz) > 0.0005) { D.aci += D.hiz; D.hiz *= 0.94; } else D.aci += dt * (D.arac && D.arac.userData.sahne ? 0.00012 : 0.00035); }
+    if (D.arac) { D.arac.rotation.y = D.aci; if (D.arac.userData.anim) D.arac.userData.anim(t); }
     try { cerceve(); D.r.render(D.sahne, D.kamera); } catch (e) { D.calisiyor = false; }
   }
   // Sayfa çizildikten sonra çağrılır: yer tutucu varsa tuvali oraya taşır
@@ -219,8 +321,10 @@
     if (!destek()) return;
     const el = (kok || document).querySelector('.g3d[data-g3d]'); if (!el) return;
     if (!D.r) { try { kur(); } catch (e) { return; } }
-    const [tip, renk, donS] = el.dataset.g3d.split('|'); const don = {}; (donS || '').split(',').filter(Boolean).forEach(k => { don[k] = true; });
-    modelDegistir(tip, renk || '#ff7a1a', don);
+    const [tip, renk, donS] = el.dataset.g3d.split('|');
+    if (tip === 'sube') modelDegistir('sube', renk, donS || '', el.dataset.g3d);
+    else { const don = {}; (donS || '').split(',').filter(Boolean).forEach(k => { don[k] = true; }); modelDegistir(tip, renk || '#ff7a1a', don); }
+    el.classList.toggle('g3d-sahne', tip === 'sube');
     if (D.r.domElement.parentNode !== el) el.insertBefore(D.r.domElement, el.firstChild);
     el.classList.add('g3d-hazir');
     D.kap = el;

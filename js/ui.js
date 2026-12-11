@@ -508,6 +508,14 @@
         <p class="kucuk">Rakipler senin gibi kazanır, harcar ve büyür; kâr edemezlerse şube kapatır, sonunda iflas edebilirler. Bir ilde güçlüysen sana karşı indirim kampanyası başlatabilirler.</p>`
     };
   }
+  // 3D şube sahnesi: şubedeki araçlar ve bu şubeye bağlı hatların araçlarından en fazla 10 tanesi gösterilir
+  function subeSahneYer(il) {
+    const b = S.sube[il];
+    const yerel = G.subedekiAraclar(S, il).filter(a => !a.teslim).slice(0, 6);
+    const hat = S.arac.filter(a => a.yer.t === 'h' && !a.teslim && S.hat.some(h => h.id === a.yer.id && (h.a === il || h.b === il))).slice(0, 4);
+    const ar = yerel.concat(hat).map(a => `${a.tip}:${kpRenk(a.kaplama)}`).join(';');
+    return `<div class="g3d g3d-sahne" style="height:230px;margin:-4px 0 10px" data-g3d="sube|${b.seviye},${b.merkez ? 1 : 0},${b.ayirim ? 1 : 0},${b.depo || 1},${b.kurulum ? 1 : 0}|${ar}"><span class="g3d-ipucu">↔ Şubeyi çevirmek için sürükle</span></div>`;
+  }
   function ilSheet(il) {
     const i = G.IL[il]; const b = S.sube[il];
     if (!b) {
@@ -538,7 +546,7 @@
     const ihtiyac = Math.max(b.dunGelen || 0, b.gunGelen);
     return {
       baslik: `${esc(i.name)} şubesi <span class="etiket acc">Sv ${b.seviye}</span>${b.merkez ? '<span class="etiket ok">Aktarma merkezi</span>' : ''}`,
-      html: `${b.kurulum ? hizlandirKart('sube', il, 'Ruhsat bekleniyor', 'Ruhsat çıkınca şube açılır, gönderi almaya ve dağıtmaya başlar. Bu sürede araç alabilirsin.') : ''}<div class="izgara">
+      html: `${g3dVar() ? subeSahneYer(il) : ''}${b.kurulum ? hizlandirKart('sube', il, 'Ruhsat bekleniyor', 'Ruhsat çıkınca şube açılır, gönderi almaya ve dağıtmaya başlar. Bu sürede araç alabilirsin.') : ''}<div class="izgara">
         <div class="ist"><span class="kucuk">Dağıtım kapasitesi</span><b>${N(kap)}/gün</b></div>
         <div class="ist"><span class="kucuk">Dağıtılacak (dün)</span><b class="${ihtiyac > kap ? 'warn' : ''}">${N(ihtiyac)}</b></div>
         <div class="ist"><span class="kucuk">Bekleyen paket</span><b class="${bek > kap * 0.6 ? 'warn' : ''}">${N(bek)}</b></div>
