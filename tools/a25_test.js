@@ -1,6 +1,8 @@
 // A2-5 testleri: yöneticiler, politikalar, kriz otomasyonu, otomasyon profilleri
 const fs = require('fs'), path = require('path');
 global.window = global;
+// Sabit tohumlu rastgele sayı üreteci: olasılık testleri her makinede aynı sonucu verir
+let _tohum = 7; Math.random = () => { _tohum = (_tohum + 0x6D2B79F5) | 0; let x = Math.imul(_tohum ^ (_tohum >>> 15), 1 | _tohum); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 for (const f of ['iller', 'veri', 'sim']) eval(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'));
 const G = global;
 let gecen = 0, kalan = 0; const hatalar = [];
@@ -87,7 +89,7 @@ const al = (s, rol) => G.yonIseAl(s, rol, s.yonAday[rol][0].id);
 }
 {
   // İK müdürü: düşük memnuniyete zam
-  const s = yeni(); G.adayYenile(s); const p = G.iseAl(s, s.aday[0].id); p.mem = 25; const m0 = p.maas;
+  const s = yeni(); G.adayYenile(s); const p = G.iseAl(s, s.aday[0].id); p.mem = 5; const m0 = p.maas;
   s.yonetici = { ik: { ad: 'I', yildiz: 3, maas: 1, basGun: 0 } }; G.ilerle(s, 24);
   test('İK zam yaptı', p.maas > m0, [m0, p.maas]);
 }

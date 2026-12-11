@@ -1,6 +1,9 @@
 // A2-4 testleri: kurumsal yatırımlar ve reklam kampanyası
 const fs = require('fs'), path = require('path');
 global.window = global;
+// Sabit tohumlu rastgele sayı üreteci: olasılık testleri her makinede aynı sonucu verir
+let _tohum = 1; const _rng = () => { _tohum = (_tohum + 0x6D2B79F5) | 0; let x = Math.imul(_tohum ^ (_tohum >>> 15), 1 | _tohum); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+Math.random = _rng; const tohumla = n => { _tohum = n; };
 for (const f of ['iller', 'veri', 'sim']) eval(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'));
 const G = global;
 let gecen = 0, kalan = 0; const hatalar = [];
@@ -48,16 +51,18 @@ const yakin = (a, b) => Math.abs(a - b) < 1e-9;
   { const a = olc(false), b = olc(true); test('Yazılım talebi artırır', Math.abs(b / a - 1.04 ** 3) < 0.01, { a, b }); }
 }
 {
-  // Risk çarpanı olayları azaltır (aynı rastgele dizide)
-  const say = risk => {
+  // Risk çarpanı olay maliyetini azaltır: aynı tohumlarla 3 oyun, toplam olay maliyeti
+  const say = (risk, tohum) => {
+    tohumla(tohum);
     const s = G.yeniOyun('ankara'); s.seviye = 20; s.para = 5e8; s.sube.ankara.seviye = 5;
     G.aracAl(s, 'panelvan', { t: 's', il: 'ankara' }, 30, true); s.arac.forEach(a => { delete a.teslim; });
     if (risk) s.yatirim = { akademi: 3 };
-    let n = 0; const g0 = s.bildirim ? s.bildirim.length : 0;
-    for (let i = 0; i < 40; i++) { G.ilerle(s, 24); }
-    return s.ist.olay || s.gecmis.reduce((t, k) => t + (k.detay.olay || 0), 0) || s.gecmis.reduce((t, k) => t + (k.detay.gider.bakim || 0) + (k.detay.gider.ceza || 0), 0);
+    let top = 0; for (let i = 0; i < 60; i++) { G.ilerle(s, 24); top += s.gecmis[s.gecmis.length - 1].detay.olayTutar; }
+    return top;
   };
-  const a = say(false), b = say(true); test('Akademi olay maliyetini azaltır', b < a, { a, b });
+  let a = 0, b = 0; for (const t of [11, 22, 33]) { a += say(false, t); b += say(true, t); }
+  test('Akademi olay maliyetini azaltır', b < a * 0.9, { a: Math.round(a), b: Math.round(b) });
+  if (process.env.AYRINTI) console.log('olay maliyeti', Math.round(a), Math.round(b));
 }
 {
   // Kampanya

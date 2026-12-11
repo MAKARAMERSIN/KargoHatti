@@ -1,6 +1,8 @@
 // A2-3 testleri: araç kiralama (tahsisli anlaşma) ve ihaleler
 const fs = require('fs'), path = require('path');
 global.window = global;
+// Sabit tohumlu rastgele sayı üreteci: olasılık testleri her makinede aynı sonucu verir
+let _tohum = 7; Math.random = () => { _tohum = (_tohum + 0x6D2B79F5) | 0; let x = Math.imul(_tohum ^ (_tohum >>> 15), 1 | _tohum); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 for (const f of ['iller', 'veri', 'sim']) eval(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'));
 const G = global;
 let gecen = 0, kalan = 0; const hatalar = [];
