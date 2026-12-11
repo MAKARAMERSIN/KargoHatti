@@ -72,6 +72,9 @@ function bot(s, p, merkez) {
   if (p.oto) s.ayar.otoBakim = true; else G.topluBakim(s, 45);
   if (s.bekleyenOlay) G.olaySec(s, 0);
   for (const t of s.teklif.slice()) G.teklifKabul(s, t.id);
+  // Otomasyon profili yöneticilerle oynar: parası 30 günlük maaşı geçince en iyi adayı alır, politikaları açar
+  if (p.oto && s.yonAday) for (const r in G.YONETICI) if (!G.yonetici(s, r) && s.seviye >= G.YONETICI[r].seviye) { const k = (s.yonAday[r] || []).slice().sort((a, b) => b.yildiz - a.yildiz)[0]; if (k && s.para > 30 * k.maas) G.yonIseAl(s, r, k.id); }
+  if (p.oto) { G.politikaAyarla(s, 'kriz', 'dengeli'); G.politikaAyarla(s, 'spot', 'karli'); G.politikaAyarla(s, 'anlasma', 'secici'); G.politikaAyarla(s, 'ihale', 'temkinli'); G.politikaAyarla(s, 'kredi', 'acik'); }
   // Kurumsal yatırım: parası maliyetin 3 katından fazlaysa sıradaki en ucuz yatırımı yap
   if (!s.insaat) { const ad = Object.keys(G.YATIRIM).filter(id => s.seviye >= G.YATIRIM[id].seviye && G.yatirimSonraki(s, id)).sort((a, b) => G.yatirimSonraki(s, a).fiyat - G.yatirimSonraki(s, b).fiyat)[0];
     if (ad && s.para > 3 * G.yatirimSonraki(s, ad).fiyat) G.yatirimBaslat(s, ad); }

@@ -27,5 +27,7 @@ jobs:
         run: node tools/a23_test.js
       - name: Kurumsal yatırımlar (A2)
         run: node tools/a24_test.js
+      - name: Yöneticiler ve otomasyon (A2)
+        run: node tools/a25_test.js
       - name: Rastgele eylem testi
         run: node tools/fuzz_test.js 3 90

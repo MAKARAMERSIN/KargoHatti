@@ -194,6 +194,22 @@
   };
   // Ulusal reklam kampanyası: tekrar alınabilen, süreli talep artışı (şube sayısıyla pahalanır)
   G.KAMPANYA = { seviye: 7, gun: 14, carpan: 1.08, taban: 1.5e6, subeBasi: 3.5e5 };
+  // Yöneticiler: belirli işleri senin yerine yapan üst düzey çalışanlar. Maaş günlüktür; yıldız (1–5) başarıyı ve maaşı belirler.
+  G.YONETICI = {
+    filo:      { ikon: '🧰', ad: 'Filo Müdürü',        seviye: 4, maas: 9000,  gorev: 'Arızalanan araçları beklemeden servise gönderir, şoförsüz kalan araçlara şoför bulur. Bakım masrafını yıldız başına %2 düşürür.' },
+    operasyon: { ikon: '🧭', ad: 'Operasyon Müdürü',   seviye: 5, maas: 14000, gorev: 'Kriz anlarında senin politikana göre karar verir, kârlı spot yükleri kabul eder.' },
+    satis:     { ikon: '🤝', ad: 'Satış Müdürü',       seviye: 6, maas: 18000, gorev: 'Uygun kurumsal anlaşma tekliflerini kabul eder ve ihalelere teklif verir. Yeni tekliflerde fiyatı yıldız başına %1 artırır.' },
+    ik:        { ikon: '🧑‍💼', ad: 'İnsan Kaynakları Müdürü', seviye: 7, maas: 11000, gorev: 'Çalışan memnuniyetini korur, istifaları azaltır; memnuniyeti çok düşen çalışana küçük zam yapar.' },
+    finans:    { ikon: '📊', ad: 'Finans Müdürü',      seviye: 9, maas: 20000, gorev: 'Kasada fazla para birikince kredileri erken kapatır. Yeni kredilerde faizi yıldız başına %3 düşürür.' }
+  };
+  // Yöneticilerin uyacağı politikalar (ilk değer varsayılan)
+  G.POLITIKA = {
+    kriz:    { ad: 'Kriz kararları', yon: 'operasyon', sec: [['sor', 'Bana sor'], ['tasarruf', 'Tasarruflu'], ['dengeli', 'Dengeli'], ['guvenli', 'Güvenli']], aciklama: { sor: 'Kararları sen verirsin.', tasarruf: 'Hep en ucuz seçenek seçilir.', dengeli: 'Önlem, maliyeti günlük kazancının yarısını geçmiyorsa alınır.', guvenli: 'Para yettikçe hep önlem alınır.' } },
+    spot:    { ad: 'Spot yükler', yon: 'operasyon', sec: [['kapali', 'Kapalı'], ['karli', 'Kârlı olanlar'], ['hepsi', 'Hepsi']], aciklama: { kapali: 'Spot yükleri sen seçersin.', karli: 'Paket başı 220 ₺ ve üstü ödeyenler alınır.', hepsi: 'Kapasite yettikçe hepsi alınır.' } },
+    anlasma: { ad: 'Kurumsal teklifler', yon: 'satis', sec: [['kapali', 'Kapalı'], ['secici', 'Seçici'], ['hepsi', 'Hepsi']], aciklama: { kapali: 'Teklifleri sen değerlendirirsin.', secici: 'Yalnızca şartları karşılanan ve hedefi şubenin günlük gönderisinin %40\'ını geçmeyenler.', hepsi: 'Şartları karşılanan her teklif.' } },
+    ihale:   { ad: 'İhaleler', yon: 'satis', sec: [['kapali', 'Kapalı'], ['temkinli', 'Temkinli'], ['agresif', 'Agresif']], aciklama: { kapali: 'İhalelere sen teklif verirsin.', temkinli: 'Piyasa fiyatından teklif verilir.', agresif: 'Piyasanın %10 altında teklif verilir.' } },
+    kredi:   { ad: 'Kredi kapama', yon: 'finans', sec: [['kapali', 'Kapalı'], ['acik', 'Açık']], aciklama: { kapali: 'Kredileri sen kapatırsın.', acik: 'Kasa kalan borcun 3 katını geçince kredi erken kapatılır.' } }
+  };
   G.EKSPERTIZ = { oran: 0.015, min: 3000, indirim: 0.15 };
   G.KUSUR = { motor: 'Motor sorunlu: arıza riski iki katı', sasi: 'Şasi hasarlı: gerçek durum %25 daha kötü', km: 'Kilometresi düşürülmüş: araç sanıldığından yaşlı' };
   // Gerçek zamanlı süreler (uygulama kapalıyken de işler). Sıfır araç teslimatı, dakika.

@@ -100,11 +100,11 @@
       para: G.BASLANGIC_PARA, gem: 20, xp: 0, seviye: 1, itibar: 55,
       gun: 1, saat: 8, mutlak: 8, kalanSaat: 0,
       sube: {}, hat: [], arac: [], per: [], aday: [], ikinciEl: [],
-      anlasma: [], teklif: [], spot: [], tahsis: [], ihale: [], yatirim: {}, insaat: null, rakip: null, prestij: { puan: 0 }, etki: [], bekleyenOlay: null, olayGecmis: {},
+      anlasma: [], teklif: [], spot: [], tahsis: [], ihale: [], yatirim: {}, insaat: null, yonetici: {}, yonAday: null, yonAdayGun: 0, otoProfil: [], rakip: null, prestij: { puan: 0 }, etki: [], bekleyenOlay: null, olayGecmis: {},
       gorev: null, basarim: {}, kredi: [],
       ist: { teslim: 0, gelir: 0, anlasma: 0, partner: 0, enYuksekGun: 0 },
       gunluk: null, gecmis: [], netSaatlik: 0,
-      ayar: { taseron: true, fiyat: 'normal', otoBakim: false, kasko: false, kaskoPaket: 'standart', yukSigorta: 'yok', rotaKar: true, ses: true, titresim: true, bildirim: false },
+      ayar: { taseron: true, fiyat: 'normal', otoBakim: false, kasko: false, kaskoPaket: 'standart', yukSigorta: 'yok', rotaKar: true, ses: true, titresim: true, bildirim: false, politika: {} },
       yolLog: [],
       boost: { bitis: 0 }, kaplama: { secili: 'standart', sahip: { standart: true } },
       market: { reklamsiz: false, baslangic: false, patronBitis: 0, ilkBonus: false, islenen: {}, iade: {} },
@@ -145,7 +145,7 @@
   function gunlukSifirla(s) {
     s.gunluk = {
       gelir: { teslim: 0, partner: 0, anlasma: 0, spot: 0, tahsis: 0, diger: 0 },
-      gider: { maas: 0, yakit: 0, kira: 0, bakim: 0, sigorta: 0, faiz: 0, ceza: 0, tazminat: 0, yonetim: 0, yatirim: 0, diger: 0 },
+      gider: { maas: 0, yakit: 0, kira: 0, bakim: 0, sigorta: 0, faiz: 0, ceza: 0, tazminat: 0, yonetim: 0, yonetici: 0, yatirim: 0, diger: 0 },
       teslim: 0, gec: 0, partner: 0, hasar: 0, gelen: 0, kacan: 0, olay: 0, olayTutar: 0
     };
   }
@@ -226,7 +226,7 @@
   G.garajdakiler = s => s.arac.filter(a => a.yer.t === 'g');
   G.subeAracSiniri = b => G.SUBE_ARAC_SINIRI[b.seviye];
   G.aracDeger = a => G.ARAC[a.tip].fiyat * 0.85 * Math.pow(0.997, a.yas) * (0.5 + a.durum / 200);
-  G.bakimMaliyet = (a, s) => Math.round(G.ARAC[a.tip].fiyat * 0.0015 * (100 - a.durum) * (s ? yatirimCarpan(s, 'bakim') : 1));
+  G.bakimMaliyet = (a, s) => Math.round(G.ARAC[a.tip].fiyat * 0.0015 * (100 - a.durum) * (s ? yatirimCarpan(s, 'bakim') * (1 - 0.02 * G.yonYildiz(s, 'filo')) : 1));
   // Şube sayısı arttıkça yeni şube pahalılaşır (ruhsat, kadro, yerel rekabet). Büyük şehirler daha pahalı.
   G.subeAcmaMaliyet = (s, il) => { const n = G.subeSayisi(s); return Math.round(DENGE.subeTaban * Math.pow(Math.max(0.5, popOlcek(il)), DENGE.subePop) * (1 + DENGE.subeDog * n + DENGE.subeKare * n * n) / 1000) * 1000; };
   // Genel yönetim gideri: ağ büyüdükçe koordinasyon maliyeti gelirden artan bir pay alır.
@@ -813,6 +813,7 @@
     for (const a of s.arac) {
       a.yas += 1 / 24;
       if (a.mola > 0) { a.mola -= 1; if (a.mola <= 0) { a.mola = 0; a.molaNeden = null; } }
+      if (a.ariza > 0 && !a.teslim && s.yonetici && s.yonetici.filo) { const m = G.bakimMaliyet(a, s) + Math.round(G.ARAC[a.tip].fiyat * 0.02 * yatirimCarpan(s, 'bakim')); if (s.para > m * 3) { G.bakimYap(s, a.id); continue; } }
       if (a.ariza > 0) { a.ariza -= 1; if (a.ariza <= 0) { a.ariza = 0; bildir(s, 'tamam', `${a.plaka} tamirden çıktı.`); } continue; }
       if (s.ayar.otoBakim && s.seviye >= 3 && a.durum < 50) { const m = G.bakimMaliyet(a, s); if (s.para > m) { G.giderEkle(s, 'bakim', m); a.durum = 100; } }
       if (a.durum < 35 && a.sofor && R() < 0.02 * (35 - a.durum) / 35 * (a.zayif ? 2 : 1)) {
@@ -894,11 +895,12 @@
     gunlukSifirla(s);
     // anlaşmalar: cezalar ve primler yeni günün raporuna yazılır (oyuncu görebilsin)
     anlasmaGunSonu(s);
-    tahsisGunSonu(s); ihaleGunSonu(s);
+    tahsisGunSonu(s); ihaleGunSonu(s); yoneticiGunSonu(s);
     adayYenile(s); ikinciElYenile(s); gorevUret(s);
     if (s.seviye >= 3 && s.teklif.length < 3 && R() < 0.55) teklifUret(s);
     s.teklif = s.teklif.filter(t => t.son >= s.gun);
     if (!s.bekleyenOlay && s.gun > 2 && R() < 0.45) olayUret(s);
+    krizOto(s);
     basarimKontrol(s);
     bildir(s, 'gunsonu', `${s.gun - 1}. gün bitti`, kayit);
   }
@@ -931,6 +933,101 @@
     return null;
   };
   G.spotRed = (s, id) => { s.spot = (s.spot || []).filter(z => z.id !== id); };
+
+  // ================== Yöneticiler ve otomasyon ==================
+  G.yonetici = (s, rol) => (s.yonetici && s.yonetici[rol]) || null;
+  G.yonYildiz = (s, rol) => { const y = G.yonetici(s, rol); return y ? y.yildiz : 0; };
+  G.politika = (s, k) => { const p = (s.ayar.politika || {})[k]; return G.POLITIKA[k].sec.some(x => x[0] === p) ? p : G.POLITIKA[k].sec[0][0]; };
+  // Politika ancak ilgili yönetici varsa işler
+  G.politikaEtkin = (s, k) => !!G.yonetici(s, G.POLITIKA[k].yon) && G.politika(s, k) !== G.POLITIKA[k].sec[0][0];
+  G.yonMaas = (rol, yildiz) => Math.round(G.YONETICI[rol].maas * (0.6 + 0.2 * yildiz) / 100) * 100;
+  G.yonIseAlimBedel = y => y.maas * 10;
+  G.yonTazminat = y => y.maas * 15;
+  function yonAdayYenile(s) {
+    s.yonAday = {};
+    for (const rol in G.YONETICI) {
+      s.yonAday[rol] = [];
+      for (let i = 0; i < 2; i++) {
+        const r = R(); const yildiz = r < 0.3 ? 1 : r < 0.6 ? 2 : r < 0.82 ? 3 : r < 0.95 ? 4 : 5;
+        s.yonAday[rol].push({ id: yeniId(s, 'aday'), ad: sec(G.ISIM) + ' ' + sec(G.SOYAD), yildiz, maas: Math.round(G.yonMaas(rol, yildiz) * rnd(0.95, 1.08) / 100) * 100 });
+      }
+    }
+    s.yonAdayGun = s.gun;
+  }
+  G.yonAdayYenile = yonAdayYenile;
+  G.yonIseAl = function (s, rol, id) {
+    const t = G.YONETICI[rol]; if (!t) return 'Böyle bir görev yok.';
+    if (s.seviye < t.seviye) return `${t.ad} ${t.seviye}. seviyede işe alınabilir.`;
+    if (G.yonetici(s, rol)) return `Zaten bir ${t.ad.toLowerCase()} var. Önce onu işten çıkar.`;
+    const k = ((s.yonAday || {})[rol] || []).find(x => x.id === id); if (!k) return 'Aday bulunamadı.';
+    const bedel = G.yonIseAlimBedel(k); if (s.para < bedel) return `İşe alım için ${G.para(bedel)} gerekir.`;
+    G.giderEkle(s, 'yonetici', bedel);
+    s.yonetici = s.yonetici || {}; s.yonetici[rol] = { ad: k.ad, yildiz: k.yildiz, maas: k.maas, basGun: s.gun };
+    s.yonAday[rol] = s.yonAday[rol].filter(x => x.id !== id);
+    return null;
+  };
+  G.yonKov = function (s, rol) {
+    const y = G.yonetici(s, rol); if (!y) return 'Bu görevde kimse yok.';
+    G.giderEkle(s, 'yonetici', G.yonTazminat(y)); delete s.yonetici[rol]; return null;
+  };
+  G.politikaAyarla = function (s, k, v) {
+    if (!G.POLITIKA[k] || !G.POLITIKA[k].sec.some(x => x[0] === v)) return 'Geçersiz seçim.';
+    s.ayar.politika = s.ayar.politika || {}; s.ayar.politika[k] = v; return null;
+  };
+  // Otomasyon profilleri (Patron Kartı): tüm politikaları tek dokunuşla değiştirmek için 3 kayıt yeri. Yalnızca kolaylık sağlar.
+  G.PROFIL_SAYI = 3;
+  G.profilKaydet = function (s, i, ad) {
+    if (!G.patronAktif(s)) return 'Otomasyon profilleri Patron Kartı ile kullanılır.';
+    if (!(i >= 0 && i < G.PROFIL_SAYI)) return 'Geçersiz yer.';
+    s.otoProfil = s.otoProfil || [];
+    const p = {}; for (const k in G.POLITIKA) p[k] = G.politika(s, k);
+    s.otoProfil[i] = { ad: String(ad || `Profil ${i + 1}`).slice(0, 24), politika: p }; return null;
+  };
+  G.profilUygula = function (s, i) {
+    if (!G.patronAktif(s)) return 'Otomasyon profilleri Patron Kartı ile kullanılır.';
+    const p = (s.otoProfil || [])[i]; if (!p) return 'Bu yerde kayıtlı profil yok.';
+    for (const k in p.politika) G.politikaAyarla(s, k, p.politika[k]); return null;
+  };
+  // Kriz kararı: politikaya göre seçenek seçer. Yıldız düştükçe yanlış seçim ihtimali artar.
+  G.krizSecim = function (s, b) {
+    const sc = b.secenek.map((x, i) => ({ i, m: x.maliyet || 0 }));
+    const ucuz = sc.slice().sort((a, b) => a.m - b.m)[0];
+    const onlem = sc.filter(x => x.m <= s.para).sort((a, b) => b.m - a.m)[0] || ucuz;
+    const pol = G.politika(s, 'kriz');
+    const net = s.gecmis.slice(-3).reduce((t, k) => t + k.net, 0) / Math.max(1, Math.min(3, s.gecmis.length));
+    let hedef = pol === 'tasarruf' ? ucuz : pol === 'guvenli' ? onlem : (onlem.m <= Math.max(20000, net * 0.5) ? onlem : ucuz);
+    const isabet = 0.5 + 0.1 * G.yonYildiz(s, 'operasyon');
+    if (sc.length > 1 && R() > isabet) { const diger = sc.filter(x => x.i !== hedef.i && x.m <= s.para); if (diger.length) hedef = sec(diger); }
+    return hedef.i;
+  };
+  function krizOto(s) {
+    const b = s.bekleyenOlay; if (!b || !G.politikaEtkin(s, 'kriz')) return;
+    const i = G.krizSecim(s, b); const ad = b.secenek[i].ad; const baslik = b.baslik;
+    const r = G.olaySec(s, i);
+    if (r && !r.hata) { s.ist.otoKarar = (s.ist.otoKarar || 0) + 1; bildir(s, 'bilgi', `🧭 ${baslik}: operasyon müdürün "${ad}" kararını verdi. ${r.sonuc}`); }
+  }
+  G.krizOto = krizOto;
+  function yoneticiGunSonu(s) {
+    const y = s.yonetici || {};
+    let maas = 0; for (const r in y) maas += y[r].maas; if (maas) G.giderEkle(s, 'yonetici', maas);
+    if (!s.yonAday || s.gun - (s.yonAdayGun || 0) >= 7) yonAdayYenile(s);
+    // Filo müdürü: arızalı araçları servise yollar, şoförsüz araçlara şoför bulur
+    if (y.filo) {
+      if (s.arac.some(a => !a.sofor && !a.teslim) && s.para > 0) G.topluIseAl(s);
+    }
+    // Operasyon müdürü: spot yükler
+    if (G.politikaEtkin(s, 'spot')) { const hep = G.politika(s, 'spot') === 'hepsi'; for (const x of (s.spot || []).slice()) if (hep || x.fiyat >= 220) G.spotKabul(s, x.id); }
+    // Satış müdürü: teklifler ve ihaleler
+    if (G.politikaEtkin(s, 'anlasma')) {
+      const secici = G.politika(s, 'anlasma') === 'secici';
+      for (const t of s.teklif.slice()) { if (secici && t.paket > 0.4 * gunlukTalep(s, t.il)) continue; G.teklifKabul(s, t.id); }
+    }
+    if (G.politikaEtkin(s, 'ihale')) { const o = G.politika(s, 'ihale') === 'agresif' ? 0.9 : 1; for (const x of (s.ihale || [])) if (!x.teklif) G.ihaleTeklif(s, x.id, Math.round(x.referans * o)); }
+    // İK müdürü: memnuniyeti çok düşenlere %5 zam (günde en fazla 5 kişi)
+    if (y.ik) { let n = 0; for (const p of s.per) { if (n >= 5) break; if (p.mem < 35) { G.zamYap(s, p.id, 0.05); n++; } } }
+    // Finans müdürü: kredi erken kapama
+    if (G.politikaEtkin(s, 'kredi')) for (const k of s.kredi.slice()) { const top = s.kredi.reduce((t, x) => t + x.kalan, 0); if (s.para > 3 * top) G.krediKapat(s, k.id); }
+  }
 
   // ================== Kurumsal yatırımlar ==================
   G.yatirimKademe = (s, id) => (s.yatirim && s.yatirim[id]) || 0;
@@ -1106,10 +1203,11 @@
     for (const p of s.per) {
       p.kidem++;
       const r = G.ROL[p.rol]; const ort = (r.maasMin + r.maasMax) / 2;
-      const hedef = clamp(65 + (p.maas / ort - 1) * 150 + Math.min(10, p.kidem / 10), 10, 100);
+      const ik = G.yonYildiz(s, 'ik');
+      const hedef = clamp(65 + (p.maas / ort - 1) * 150 + Math.min(10, p.kidem / 10) + 2 * ik, 10, 100);
       const hiz = p.ozellik === 'sadik' ? 0.08 : 0.15;
       p.mem = clamp(p.mem + (hedef - p.mem) * hiz + rnd(-2, 2), 0, 100);
-      if (p.mem < 20 && R() < (p.ozellik === 'sadik' ? 0.05 : 0.15)) ayrilan.push(p);
+      if (p.mem < 20 && R() < (p.ozellik === 'sadik' ? 0.05 : 0.15) * (1 - 0.12 * ik)) ayrilan.push(p);
     }
     for (const p of ayrilan) {
       if (p.arac) { const a = s.arac.find(x => x.id === p.arac); if (a) a.sofor = null; }
@@ -1146,7 +1244,7 @@
     const tur = R() < 0.45 ? 'normal' : sec(turler);
     const kt = G.KARGO_TUR[tur];
     const paket = Math.round(gunlukTalep(s, il) * rnd(0.15, 0.5) * (1 + pr / 1000) / 10) * 10;
-    const fiyat = Math.round(260 * rnd(0.85, 1.1) * kt.fiyat);
+    const fiyat = Math.round(260 * rnd(0.85, 1.1) * kt.fiyat * (1 + 0.01 * G.yonYildiz(s, 'satis')));
     const sure = rint(7, 21);
     const sla = Math.round(rnd(0.85, 0.95) * 100) / 100;
     s.teklif.push({
@@ -1391,7 +1489,7 @@
     let n = 450 + s.itibar * 3 + Math.min(150, (s.ist.krediKapanan || 0) * 30) + Math.min(100, s.gun) - k * 40 - (s.para < 0 ? 200 : 0);
     return Math.round(clamp(n, 300, 1000));
   };
-  G.krediFaiz = (s, gun) => { const v = G.KREDI_VADE.find(x => x.gun === gun) || G.KREDI_VADE[1]; return Math.round(v.faiz * (1.3 - (G.krediNotu(s) - 300) / 700 * 0.5) * 100000) / 100000; };
+  G.krediFaiz = (s, gun) => { const v = G.KREDI_VADE.find(x => x.gun === gun) || G.KREDI_VADE[1]; return Math.round(v.faiz * (1.3 - (G.krediNotu(s) - 300) / 700 * 0.5) * (1 - 0.03 * G.yonYildiz(s, 'finans')) * 100000) / 100000; };
   G.krediPlan = function (tutar, gun, faizGun) { // gün gün kalan borç ve ödemeler
     let kalan = tutar; const taksit = Math.ceil(tutar / gun); const satir = []; let topFaiz = 0;
     for (let d = 1; d <= gun && kalan > 0; d++) { const f = kalan * faizGun; const t = Math.min(kalan, taksit); topFaiz += f; kalan -= t; satir.push({ d, odeme: t + f, faiz: f, kalan }); }
@@ -1644,7 +1742,7 @@
   G.paraTam = x => nf.format(Math.round(x)) + ' ₺';
 
   // ================== Kayıt doğrulama ve sürüm göçü ==================
-  G.KAYIT_SURUMU = 8;
+  G.KAYIT_SURUMU = 9;
   // Yüklenen veya yazılacak kaydın temel alanları sağlam mı? Bozuksa sebebini döndürür.
   G.kayitHatasi = function (s) {
     if (!s || typeof s !== 'object') return 'nesne değil';
@@ -1698,7 +1796,8 @@
     5: function (s) { if (!s.rakip) rakipKur(s); },
     6: function (s) { s.prestij = s.prestij || { puan: 0 }; s.prestij.puan = G.prestijHedef(s); (s.anlasma || []).forEach(a => { a.tur = a.tur || 'normal'; }); (s.teklif || []).forEach(a => { a.tur = a.tur || 'normal'; }); },
     7: function (s) { s.tahsis = s.tahsis || []; s.ihale = s.ihale || []; },
-    8: function (s) { s.yatirim = s.yatirim || {}; s.insaat = s.insaat || null; }
+    8: function (s) { s.yatirim = s.yatirim || {}; s.insaat = s.insaat || null; },
+    9: function (s) { s.yonetici = s.yonetici || {}; s.otoProfil = s.otoProfil || []; s.ayar.politika = s.ayar.politika || {}; }
   };
 
   // Kayıt sürümü yükseltme / eksik alan tamamlama
@@ -1725,6 +1824,13 @@
     for (const k in s.yatirim) { if (!G.YATIRIM[k]) delete s.yatirim[k]; else s.yatirim[k] = clamp(Math.floor(+s.yatirim[k] || 0), 0, G.YATIRIM[k].fiyat.length); }
     if (s.insaat && (!G.YATIRIM[s.insaat.id] || !Number.isFinite(s.insaat.bitis) || !(s.insaat.kademe >= 1) || s.insaat.kademe > G.YATIRIM[s.insaat.id].fiyat.length)) s.insaat = null;
     if (s.insaat === undefined) s.insaat = null;
+    // Yöneticiler: bilinen görev, 1–5 yıldız, geçerli maaş
+    s.yonetici = (s.yonetici && typeof s.yonetici === 'object') ? s.yonetici : {};
+    for (const r in s.yonetici) { const y = s.yonetici[r]; if (!G.YONETICI[r] || !y || !(y.yildiz >= 1 && y.yildiz <= 5) || !(y.maas > 0) || !Number.isFinite(y.maas)) delete s.yonetici[r]; else y.yildiz = Math.round(y.yildiz); }
+    if (s.yonAday && typeof s.yonAday !== 'object') s.yonAday = null;
+    s.otoProfil = Array.isArray(s.otoProfil) ? s.otoProfil.slice(0, G.PROFIL_SAYI).map(p => p && p.politika ? p : null) : [];
+    s.ayar.politika = (s.ayar.politika && typeof s.ayar.politika === 'object') ? s.ayar.politika : {};
+    for (const k in s.ayar.politika) if (!G.POLITIKA[k] || !G.POLITIKA[k].sec.some(x => x[0] === s.ayar.politika[k])) delete s.ayar.politika[k];
     s.spot = s.spot || []; Object.keys(s.sube).forEach(il => { s.sube[il].depo = s.sube[il].depo || 1; }); if (s.gunluk && s.gunluk.gelir) s.gunluk.gelir.spot = s.gunluk.gelir.spot || 0;
     s.bildirim = s.bildirim || []; s.etki = s.etki || []; s.kredi = s.kredi || []; s.yolLog = s.yolLog || [];
     s.hat.forEach(h => { h.yolda = h.yolda || []; h.qAB = h.qAB || []; h.qBA = h.qBA || []; });

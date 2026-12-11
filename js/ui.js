@@ -408,6 +408,30 @@
     for (const k in top) top[k] /= Math.max(1, w);
     return top;
   }
+  const yildiz = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+  function yoneticiSheet() {
+    if (!S.yonAday) G.yonAdayYenile(S);
+    const pa = G.patronAktif(S);
+    const polKart = rol => Object.keys(G.POLITIKA).filter(k => G.POLITIKA[k].yon === rol).map(k => {
+      const P0 = G.POLITIKA[k]; const v = G.politika(S, k);
+      return `<div style="margin-top:8px"><b class="kucuk">${P0.ad}</b><div class="cipler" style="margin-top:4px">${P0.sec.map(([id, ad]) => `<button class="cip ${v === id ? 'on' : ''}" data-a="politika" data-x="${k}|${id}">${ad}</button>`).join('')}</div><div class="kucuk">${P0.aciklama[v]}</div></div>`;
+    }).join('');
+    const kart = rol => {
+      const t = G.YONETICI[rol]; const y = G.yonetici(S, rol);
+      const ust = `<div class="ksat"><div class="kik">${t.ikon}</div><div class="kb"><b>${t.ad}</b><div class="kucuk">${t.gorev}</div></div></div>`;
+      if (S.seviye < t.seviye) return `<div class="kart" style="opacity:.6">${ust}<div class="kucuk" style="margin-top:6px">🔒 ${t.seviye}. seviyede açılır.</div></div>`;
+      if (y) return `<div class="kart">${ust}<div class="ksat" style="margin-top:8px"><div class="kb"><b>${esc(y.ad)}</b> <span class="accc">${yildiz(y.yildiz)}</span><div class="kucuk">${P(y.maas)}/gün · ${S.gun - y.basGun} gündür görevde</div></div><button class="btn ikincil" data-a="yonKov" data-x="${rol}">Çıkar</button></div>${polKart(rol)}</div>`;
+      const ad = (S.yonAday[rol] || []);
+      return `<div class="kart">${ust}<div class="kucuk" style="margin-top:6px">Adaylar (her hafta yenilenir):</div>${ad.map(k => `<div class="ksat" style="margin-top:6px"><div class="kb"><b>${esc(k.ad)}</b> <span class="accc">${yildiz(k.yildiz)}</span><div class="kucuk">${P(k.maas)}/gün · işe alım ${P(G.yonIseAlimBedel(k))}</div></div><button class="btn ${S.para < G.yonIseAlimBedel(k) ? 'kapali' : ''}" data-a="yonAl" data-x="${rol}|${k.id}">İşe al</button></div>`).join('') || '<div class="kucuk">Bu hafta aday kalmadı.</div>'}</div>`;
+    };
+    const profil = `<div class="kart"><div class="ksat"><div class="kik">🎩</div><div class="kb"><b>Otomasyon profilleri</b><div class="kucuk">${pa ? 'Şu anki politikaları kaydet, sonra tek dokunuşla geri yükle.' : 'Patron Kartı ile tüm politikaları 3 kayıtlı profil arasında tek dokunuşla değiştirebilirsin. Politikaları elle ayarlamak herkese açık.'}</div></div></div>
+      ${pa ? [0, 1, 2].map(i => { const p = (S.otoProfil || [])[i]; return `<div class="ksat" style="margin-top:8px"><div class="kb"><b>${p ? esc(p.ad) : `Boş yer ${i + 1}`}</b></div><button class="btn ikincil" data-a="profilKaydet" data-x="${i}">Kaydet</button><button class="btn ${p ? '' : 'kapali'}" data-a="profilUygula" data-x="${i}" style="margin-left:6px">Uygula</button></div>`; }).join('') : ''}</div>`;
+    return {
+      baslik: '👔 Yöneticiler',
+      html: `<p class="kucuk">Yöneticiler seçtiğin politikalara göre işleri senin yerine yapar; yaptıklarını bildirimlerde görürsün. Yıldız arttıkça daha isabetli çalışırlar ama maaşları yükselir. İşten çıkarmak ${15} günlük maaş tazminatı gerektirir.</p>
+        ${profil}${Object.keys(G.YONETICI).map(kart).join('')}`
+    };
+  }
   function yatirimSheet() {
     const ins = S.insaat; const kamp = G.kampanyaAktif(S);
     const yuzdeEtki = (y, k) => Object.entries(y.etki).map(([tur, e]) => tur === 'anlasma' ? `+${e * k} anlaşma` : `${e < 1 ? '−' : '+'}${Math.round(Math.abs(1 - Math.pow(e, k)) * 1000) / 10}% ${({ bakim: 'bakım', risk: 'olay riski', talep: 'talep', yonetim: 'yönetim gideri', yakit: 'yakıt', kira: 'şube gideri' })[tur]}`).join(', ');
@@ -800,7 +824,7 @@
   function subeListe() {
     const ts = G.taseronPayi(S);
     const sub = Object.keys(S.sube).sort((a, b) => (G.subeBekleyen(S, b) / Math.max(1, G.subeKapasite(S, b))) - (G.subeBekleyen(S, a) / Math.max(1, G.subeKapasite(S, a))));
-    return `<div class="btnler" style="margin-bottom:10px"><button class="btn ikincil" data-a="prestijAc">🏆 Prestij ${S.prestij.puan || 0} · ${G.PRESTIJ_KADEME[G.prestijKademe(S)].ad}</button><button class="btn ikincil" data-a="rakipAc">📊 Pazar · ${yuzde(genelPay().oyuncu || 0)}</button></div><div class="btnler" style="margin:-4px 0 10px"><button class="btn ikincil" data-a="yatirimAc">🏗️ Kurumsal yatırımlar${S.insaat ? ' · ⏳ ' + sure(G.kalanSure(S, 'insaat')) : ''}</button></div><div class="kart"><div class="izgara">
+    return `<div class="btnler" style="margin-bottom:10px"><button class="btn ikincil" data-a="prestijAc">🏆 Prestij ${S.prestij.puan || 0} · ${G.PRESTIJ_KADEME[G.prestijKademe(S)].ad}</button><button class="btn ikincil" data-a="rakipAc">📊 Pazar · ${yuzde(genelPay().oyuncu || 0)}</button></div><div class="btnler" style="margin:-4px 0 10px"><button class="btn ikincil" data-a="yatirimAc">🏗️ Yatırımlar${S.insaat ? ' · ⏳ ' + sure(G.kalanSure(S, 'insaat')) : ''}</button><button class="btn ikincil" data-a="yoneticiAc">👔 Yöneticiler · ${Object.keys(S.yonetici || {}).length}/${Object.keys(G.YONETICI).length}</button></div><div class="kart"><div class="izgara">
         <div class="ist"><span class="kucuk">Şube</span><b>${G.subeSayisi(S)} / ${G.maxSube(S)}</b></div>
         <div class="ist"><span class="kucuk">İtibar</span><b class="${S.itibar >= 70 ? 'ok' : S.itibar < 40 ? 'bad' : ''}">${Math.round(S.itibar)}/100</b></div>
         <div class="ist"><span class="kucuk">Taşerondaki pay</span><b class="${ts > 0.7 ? 'warn' : ''}">${yuzde(ts)}</b></div>
@@ -982,7 +1006,7 @@
     const g = S.gunluk; const gelir = Object.values(g.gelir).reduce((a, b) => a + b, 0);
     const gider = Object.entries(g.gider).reduce((a, [k, v]) => a + (k === 'yatirim' ? 0 : v), 0);
     const dun = S.gecmis[S.gecmis.length - 1];
-    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', tahsis: 'Araç kiralama', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yatirim: 'Yatırım', diger2: 'Diğer' };
+    const ad = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', tahsis: 'Araç kiralama', diger: 'Diğer', maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yonetici: 'Yönetici maaşları', yatirim: 'Yatırım', diger2: 'Diğer' };
     const lim = G.krediLimit(S); const borc = S.kredi.reduce((t, k) => t + k.kalan, 0);
     return `<h2>Finans</h2>
       <div class="kart"><div class="izgara">
@@ -1308,7 +1332,7 @@
     const zam = son.reduce((t, g) => t + g.teslim, 0) ? 1 - son.reduce((t, g) => t + g.gec, 0) / son.reduce((t, g) => t + g.teslim, 0) : 1;
     const enIyi = son.reduce((m, g) => (!m || g.net > m.net ? g : m), null);
     const dun = S.gecmis[S.gecmis.length - 1];
-    const giderAd = { maas: 'Maaş', yakit: 'Yakıt', kira: 'Kira', bakim: 'Bakım', sigorta: 'Sigorta', faiz: 'Faiz', ceza: 'Ceza', tazminat: 'Tazminat', yonetim: 'Genel yönetim', diger: 'Diğer' };
+    const giderAd = { maas: 'Maaş', yakit: 'Yakıt', kira: 'Kira', bakim: 'Bakım', sigorta: 'Sigorta', faiz: 'Faiz', ceza: 'Ceza', tazminat: 'Tazminat', yonetim: 'Genel yönetim', yonetici: 'Yöneticiler', diger: 'Diğer' };
     let giderHTML = '<div class="kucuk">Henüz tamamlanmış gün yok.</div>';
     if (dun && dun.detay) {
       const gd = dun.detay.gider; const top = Object.keys(giderAd).reduce((t, k) => t + (gd[k] || 0), 0) || 1;
@@ -1676,6 +1700,16 @@
       case 'spotRed': G.spotRed(S, +x); ekranYenile(true); break;
       case 'prestijAc': sheetAc(prestijSheet, { canli: true }); break;
       case 'yatirimAc': sheetAc(yatirimSheet, { canli: true }); break;
+      case 'yoneticiAc': sheetAc(yoneticiSheet, { canli: true }); break;
+      case 'yonAl': { const [rol, id] = x.split('|'); const k = ((S.yonAday || {})[rol] || []).find(z => z.id === +id); if (!k) break;
+        if (!(await onay(`${k.ad} (${yildiz(k.yildiz)}) ${G.YONETICI[rol].ad.toLowerCase()} olarak işe alınsın mı? İşe alım bedeli ${P(G.yonIseAlimBedel(k))}, maaşı ${P(k.maas)}/gün.`, 'İşe al'))) break;
+        if (!hata(G.yonIseAl(S, rol, +id))) { G.Ses('para'); kaydet(); toast(`${k.ad} göreve başladı. 👔`, 'basari'); sheetYenile(); ekranYenile(true); } break; }
+      case 'yonKov': { const y = G.yonetici(S, x); if (!y) break;
+        if (!(await onay(`${y.ad} işten çıkarılsın mı? ${P(G.yonTazminat(y))} tazminat ödenir.`, 'Çıkar', true))) break;
+        if (!hata(G.yonKov(S, x))) { kaydet(); sheetYenile(); ekranYenile(true); } break; }
+      case 'politika': { const [k, v] = x.split('|'); if (!hata(G.politikaAyarla(S, k, v))) { kaydet(); sheetYenile(); } break; }
+      case 'profilKaydet': if (!hata(G.profilKaydet(S, +x, `Profil ${+x + 1} · ${new Date().toLocaleDateString('tr-TR')}`))) { kaydet(); toast('Profil kaydedildi.', 'basari'); sheetYenile(); } break;
+      case 'profilUygula': if (!hata(G.profilUygula(S, +x))) { kaydet(); toast('Profil uygulandı.', 'basari'); sheetYenile(); } break;
       case 'yatirimYap': { const y = G.YATIRIM[x]; const n = G.yatirimSonraki(S, x); if (!y || !n) break;
         if (!(await onay(`${y.ad} ${n.kademe}. kademe için ${P(n.fiyat)} ödenecek. İnşaat ${n.saat} saat sürer.`, 'Başlat'))) break;
         if (!hata(G.yatirimBaslat(S, x))) { G.Ses('para'); kaydet(); toast('İnşaat başladı. 🏗️', 'basari'); sheetYenile(); ekranYenile(true); } break; }

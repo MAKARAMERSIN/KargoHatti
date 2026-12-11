@@ -24,6 +24,8 @@ function kontrol(s, an) {
   for (const k in (s.yatirim || {})) if (!G.YATIRIM[k] || !(s.yatirim[k] >= 0 && s.yatirim[k] <= G.YATIRIM[k].fiyat.length)) kaydet('yatırım kademesi bozuk', an);
   if (s.insaat && (!G.YATIRIM[s.insaat.id] || s.insaat.kademe !== G.yatirimKademe(s, s.insaat.id) + 1)) kaydet('inşaat kaydı tutarsız', an);
   if (s.etki.filter(e => e.kampanya).length > 1) kaydet('çift kampanya', an);
+  for (const r in (s.yonetici || {})) { const y = s.yonetici[r]; if (!G.YONETICI[r] || !(y.yildiz >= 1 && y.yildiz <= 5) || !(y.maas > 0)) kaydet('yönetici kaydı bozuk', an); }
+  for (const k in (s.ayar.politika || {})) if (!G.POLITIKA[k] || !G.POLITIKA[k].sec.some(x => x[0] === s.ayar.politika[k])) kaydet('politika bozuk', an);
   if (s.anlasma.some(a => !(a.paket >= 0) || !(a.fiyat > 0))) kaydet('anlaşma verisi bozuk', an);
   for (const r of s.rakip || []) { if (!Number.isFinite(r.kasa) || Object.values(r.sube).some(g => !(g >= 1 && g <= 3))) kaydet('rakip verisi bozuk', an + ' ' + r.id); }
   const kh = G.kayitHatasi(s); if (kh) kaydet('kayıt doğrulanamıyor: ' + kh, an);
@@ -56,6 +58,11 @@ const EYLEM = {
   yatirim: s => G.yatirimBaslat(s, sec(Object.keys(G.YATIRIM))),
   insaatBitir: s => G.sureKisalt(s, 'insaat', 'x', Math.random() < 0.5 ? null : 3600e3),
   kampanya: s => G.kampanyaBaslat(s),
+  yonAl: s => { if (!s.yonAday) G.yonAdayYenile(s); const r = sec(Object.keys(G.YONETICI)); const l = s.yonAday[r] || []; if (l.length) G.yonIseAl(s, r, sec(l).id); },
+  yonKov: s => { const l = Object.keys(s.yonetici || {}); if (l.length && Math.random() < 0.3) G.yonKov(s, sec(l)); },
+  politika: s => { const k = sec(Object.keys(G.POLITIKA)); G.politikaAyarla(s, k, sec(G.POLITIKA[k].sec)[0]); },
+  krizOto: s => { if (!s.bekleyenOlay) G.olayUret(s); G.krizOto(s); },
+  profil: s => { if (Math.random() < 0.5) s.market.patronBitis = Date.now() + 864e5; const i = Math.floor(Math.random() * 4); Math.random() < 0.5 ? G.profilKaydet(s, i, 'P') : G.profilUygula(s, i); },
   ihaleUret: s => { s.prestij.puan = Math.max(s.prestij.puan || 0, 300); G.ihaleUret(s); },
   ihaleTeklif: s => { const l = s.ihale || []; if (l.length) { const x = sec(l); G.ihaleTeklif(s, x.id, Math.round(x.referans * (0.7 + Math.random() * 0.6))); } },
   spotRed: s => { if (s.spot && s.spot.length) G.spotRed(s, sec(s.spot).id); },

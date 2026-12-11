@@ -74,7 +74,7 @@ const yakin = (a, b) => Math.abs(a - b) < 1e-9;
 {
   // Kayıt: göç ve bozuk veri onarımı
   const k = JSON.parse(JSON.stringify(G.yeniOyun('ankara'))); k.v = 7; delete k.yatirim; delete k.insaat;
-  G.kayitDuzelt(k); test('Göç v8', k.v === 8 && k.yatirim && typeof k.yatirim === 'object' && k.insaat === null);
+  G.kayitDuzelt(k); test('Göç v8', k.v === G.KAYIT_SURUMU && k.yatirim && typeof k.yatirim === 'object' && k.insaat === null);
   const b = JSON.parse(JSON.stringify(G.yeniOyun('ankara')));
   b.yatirim = { atolye: 9, uydurma: 2, akademi: 'x', merkez: 2.7 }; b.insaat = { id: 'yok', bitis: 5 };
   G.kayitDuzelt(b);
