@@ -113,19 +113,19 @@
     UI.sekme = sekme;
     document.querySelectorAll('nav.alt button').forEach(b => b.classList.toggle('on', b.id === 'nav-' + sekme));
     const m = $('#main');
-    if (sekme === 'harita' && UI.haritaMod === 'op') { m.innerHTML = `<div class="ekran" id="ekran"></div>`; ekranYenile(true); }
+    if (sekme === 'harita' && haritaDisi()) { m.innerHTML = `<div class="ekran" id="ekran"></div>`; ekranYenile(true); }
     else if (sekme === 'harita') { m.innerHTML = haritaHTML(); haritaKur(); }
     else { m.innerHTML = `<div class="ekran" id="ekran"></div>`; ekranYenile(true); }
   }
 
   function ekranYenile(zorla) {
     if (!S) return;
-    if (UI.sekme === 'harita' && UI.haritaMod !== 'op') { haritaGuncelle(); haritaAltGuncelle(); return; }
+    if (UI.sekme === 'harita' && !haritaDisi()) { haritaGuncelle(); haritaAltGuncelle(); return; }
     const e = $('#ekran'); if (!e) return;
     if (!zorla && performance.now() - UI.dokunma < 1200) return;
     const st = e.scrollTop;
     if (!zorla && document.activeElement && document.activeElement.tagName === 'SELECT') return;
-    const f = { harita: operasyonHTML, filo: filoHTML, ag: agHTML, finans: finansHTML, market: marketHTML }[UI.sekme];
+    const f = { harita: UI.haritaMod === 'yonetim' ? yonetimHTML : operasyonHTML, filo: filoHTML, ag: agHTML, finans: finansHTML, market: marketHTML }[UI.sekme];
     const html = f(); if (!zorla && html === UI.sonEkranHtml) return; UI.sonEkranHtml = html;
     e.innerHTML = html;
     e.scrollTop = st;
@@ -143,7 +143,7 @@
       if (t - UI.sonUst > 400) { UI.sonUst = t; if (G.zamanlayiciKontrol(S)) { UI.haritaImza = ''; kaydet(); } ustGuncelle(); }
       if (t - UI.sonYenile > 2000 && t - UI.dokunma > 1500) { UI.sonYenile = t; ekranYenile(false); if (UI.sheet && UI.sheet.canli) sheetYenile(true); }
       if (t - UI.sonKayit > 10000) { UI.sonKayit = t; kaydet(); }
-      if (UI.sekme === 'harita' && UI.haritaMod !== 'op') haritaAnimasyon(t);
+      if (UI.sekme === 'harita' && !haritaDisi()) haritaAnimasyon(t);
     }
     requestAnimationFrame(dongu);
   }
@@ -253,7 +253,7 @@
   // ================== Harita ==================
   function haritaHTML() {
     return `<div id="harita"></div>
-      <div class="harita-mod"><div class="seg" style="margin:0;position:static;box-shadow:none"><button class="on" data-a="haritaMod" data-x="harita">🗺️ Harita</button><button data-a="haritaMod" data-x="op">📡 Operasyon</button></div></div>
+      <div class="harita-mod"><div class="seg" style="margin:0;position:static;box-shadow:none"><button class="on" data-a="haritaMod" data-x="harita">🗺️ Harita</button><button data-a="haritaMod" data-x="op">📡 Operasyon</button><button data-a="haritaMod" data-x="yonetim">🏛️ Yönetim</button></div></div>
       <div class="zoom"><button class="ikonbtn" data-a="zoom" data-x="0.7">＋</button><button class="ikonbtn" data-a="zoom" data-x="1.4">－</button><button class="ikonbtn" data-a="zoom" data-x="merkez">◎</button></div>
       <div class="harita-alt" id="haritaAlt"></div>`;
   }
@@ -1102,6 +1102,92 @@
   const cubuk = (oran, renk) => `<div class="bar" style="height:8px"><i style="width:${Math.max(0, Math.min(100, oran * 100)).toFixed(1)}%;background:${renk || 'var(--acc)'}"></i></div>`;
 
   // ================== Operasyon (canlı takip) ==================
+  // ================== Yönetim paneli: şirketin genel durumu tek ekranda ==================
+  const haritaDisi = () => UI.haritaMod === 'op' || UI.haritaMod === 'yonetim';
+  const segHTML = mod => `<div class="seg" style="top:-8px"><button class="${mod === 'harita' ? 'on' : ''}" data-a="haritaMod" data-x="harita">🗺️ Harita</button><button class="${mod === 'op' ? 'on' : ''}" data-a="haritaMod" data-x="op">📡 Operasyon</button><button class="${mod === 'yonetim' ? 'on' : ''}" data-a="haritaMod" data-x="yonetim">🏛️ Yönetim</button></div>`;
+  // Son n günün gelir/gider kalemlerini toplar
+  function kalemTop(n) {
+    const son = S.gecmis.slice(-n); const gl = {}, gd = {};
+    for (const k of son) { const d = k.detay || {}; for (const x in (d.gelir || {})) gl[x] = (gl[x] || 0) + d.gelir[x]; for (const x in (d.gider || {})) if (x !== 'yatirim') gd[x] = (gd[x] || 0) + d.gider[x]; }
+    return { gl, gd, gun: son.length };
+  }
+  // Kural tabanlı öneriler: önem sırasıyla; her biri bir eyleme götürür
+  function oneriler() {
+    const o = [];
+    const y = S.yonetici || {};
+    const borc = S.kredi.reduce((t, k) => t + k.kalan, 0);
+    if (S.bekleyenOlay) o.push({ sev: 3, ikon: '⚠️', m: `Kararını bekleyen durum: <strong>${esc(S.bekleyenOlay.baslik)}</strong>`, a: 'olayAc', x: '', b: 'Karar ver' });
+    if (S.para < 0) o.push({ sev: 3, ikon: '🔴', m: 'Kasa eksiye düştü. Giderleri kıs ya da kısa vadeli kredi al.', a: 'git', x: 'finans', b: 'Finans' });
+    const riskli = S.anlasma.filter(a => a.topT > 50 && 1 - a.topG / a.topT < a.sla);
+    if (riskli.length) o.push({ sev: 3, ikon: '📉', m: `<strong>${riskli.length} anlaşma</strong> zamanında teslim hedefinin altında; ceza ve prim kaybı riski.`, a: 'git', x: 'ag:anlasma', b: 'Anlaşmalar' });
+    const sofsuz = S.arac.filter(a => !a.sofor && !a.teslim).length;
+    if (sofsuz && !y.filo) o.push({ sev: 2, ikon: '🧑', m: `<strong>${sofsuz} araç</strong> şoförsüz. ${S.seviye >= G.YONETICI.filo.seviye ? 'Filo müdürü bunu kendiliğinden çözer.' : ''}`, a: 'topluIseAl', x: '', b: 'Şoför bul' });
+    if (borc > 0 && S.para > 3 * borc && !G.politikaEtkin(S, 'kredi')) o.push({ sev: 2, ikon: '💳', m: `Kasan kalan borcun 3 katından fazla; kredileri kapatıp faizden kurtulabilirsin.`, a: 'git', x: 'finans', b: 'Finans' });
+    const bos = G.maxAnlasma(S) - S.anlasma.filter(a => !a.ihale).length;
+    if (bos > 0 && S.teklif.length && S.seviye >= 3) o.push({ sev: 1, ikon: '🤝', m: `<strong>${bos}</strong> boş anlaşma yerin ve <strong>${S.teklif.length}</strong> bekleyen teklif var.`, a: 'git', x: 'ag:anlasma', b: 'Teklifler' });
+    const acikIhale = (S.ihale || []).filter(x => !x.teklif).length;
+    if (acikIhale && !G.politikaEtkin(S, 'ihale')) o.push({ sev: 1, ikon: '🏆', m: `<strong>${acikIhale} ihale</strong> teklifini bekliyor.`, a: 'git', x: 'ag:anlasma', b: 'İhaleler' });
+    const kiralik = (S.tahsis || []).filter(x => !x.aktif).length;
+    if (kiralik) o.push({ sev: 1, ikon: '🚚', m: `<strong>${kiralik}</strong> araç kiralama teklifi var.`, a: 'git', x: 'ag:anlasma', b: 'Bak' });
+    if (!S.insaat) { const ac = Object.keys(G.YATIRIM).filter(id => S.seviye >= G.YATIRIM[id].seviye && G.yatirimSonraki(S, id)).map(id => ({ id, f: G.yatirimSonraki(S, id).fiyat })).sort((a, b) => a.f - b.f)[0];
+      if (ac && S.para > 2 * ac.f) o.push({ sev: 1, ikon: '🏗️', m: `${G.YATIRIM[ac.id].ad} için paran yetiyor (${P(ac.f)}).`, a: 'yatirimAc', x: '', b: 'Yatırımlar' }); }
+    const bosYon = Object.keys(G.YONETICI).filter(r => !y[r] && S.seviye >= G.YONETICI[r].seviye);
+    if (bosYon.length) o.push({ sev: 1, ikon: '👔', m: `${bosYon.map(r => G.YONETICI[r].ad).join(', ')} görevi boş.`, a: 'yoneticiAc', x: '', b: 'Yöneticiler' });
+    if (S.seviye >= G.KAMPANYA.seviye && !G.kampanyaAktif(S) && S.para > 10 * G.kampanyaFiyat(S)) o.push({ sev: 0, ikon: '📺', m: 'Reklam kampanyasıyla talebi 14 gün %8 artırabilirsin.', a: 'yatirimAc', x: '', b: 'Kampanya' });
+    return o.sort((a, b) => b.sev - a.sev);
+  }
+  function yonetimHTML() {
+    const k7 = kalemTop(7), k14 = S.gecmis.slice(-14, -7);
+    const net7 = S.gecmis.slice(-7).reduce((t, k) => t + k.net, 0) / Math.max(1, Math.min(7, S.gecmis.length));
+    const netOnce = k14.length ? k14.reduce((t, k) => t + k.net, 0) / k14.length : null;
+    const egilim = netOnce == null || Math.abs(netOnce) < 1 ? '' : `<span class="kucuk ${net7 >= netOnce ? 'ok' : 'bad'}">${net7 >= netOnce ? '▲' : '▼'} ${yuzde(Math.abs(net7 / netOnce - 1))}</span>`;
+    const pr = S.prestij.puan || 0; const pay = genelPay();
+    const sube = G.subeSayisi(S);
+    const glTop = Object.values(k7.gl).reduce((t, v) => t + v, 0) || 1, gdTop = Object.values(k7.gd).reduce((t, v) => t + v, 0) || 1;
+    const glAd = { teslim: 'Teslimat', partner: 'Taşeron payı', anlasma: 'Kurumsal', spot: 'Spot yük', tahsis: 'Araç kiralama', diger: 'Diğer' };
+    const gdAd = { maas: 'Maaşlar', yakit: 'Yakıt', kira: 'Şube kiraları', bakim: 'Bakım', sigorta: 'Sigorta ve vergi', faiz: 'Kredi faizi', ceza: 'Cezalar', tazminat: 'Hasar tazminatı', yonetim: 'Genel yönetim', yonetici: 'Yöneticiler', diger: 'Diğer' };
+    const cubukSat = (ad, v, top, renk) => `<div style="margin-top:6px"><div class="ksat" style="gap:6px"><span class="kucuk" style="flex:1">${ad}</span><b class="kucuk">${P(v / Math.max(1, k7.gun))}/gün · ${yuzde(v / top)}</b></div><div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden"><div style="height:100%;width:${Math.round(v / top * 100)}%;background:${renk}"></div></div></div>`;
+    const gelirler = Object.entries(k7.gl).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const giderler = Object.entries(k7.gd).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const on = oneriler();
+    const y = S.yonetici || {}; const yonMaas = Object.values(y).reduce((t, v) => t + v.maas, 0);
+    const yatKademe = Object.keys(G.YATIRIM).reduce((t, id) => t + G.yatirimKademe(S, id), 0), yatMax = Object.values(G.YATIRIM).reduce((t, v) => t + v.fiyat.length, 0);
+    const ihaleAnl = S.anlasma.filter(a => a.ihale).length;
+    const sira = [{ ad: S.sirket || 'Şirketin', pay: pay.oyuncu || 0, ben: true }].concat((S.rakip || []).filter(r => !r.iflas).map(r => ({ ad: r.ad, pay: pay[r.id] || 0 }))).sort((a, b) => b.pay - a.pay);
+    return `${segHTML('yonetim')}
+      <div class="izgara">
+        <div class="ist"><span class="kucuk">Şirket değeri</span><b>${P(G.servet(S))}</b></div>
+        <div class="ist"><span class="kucuk">Günlük net (7 gün ort.)</span><b class="${net7 >= 0 ? 'ok' : 'bad'}">${P(net7)}</b>${egilim}</div>
+        <div class="ist"><span class="kucuk">Prestij</span><b>${pr}</b><span class="kucuk">${G.PRESTIJ_KADEME[G.prestijKademe(S)].ad}</span></div>
+        <div class="ist"><span class="kucuk">Pazar payı</span><b>${yuzde(pay.oyuncu || 0)}</b><span class="kucuk">${sira.findIndex(x => x.ben) + 1}. sırada</span></div>
+      </div>
+      <div class="kart" style="margin-top:8px"><div class="ksat"><b style="flex:1">81 il hedefi</b><b>${sube}/81</b></div><div style="margin-top:6px">${cubuk(sube / 81)}</div>
+        <div class="kucuk" style="margin-top:6px">${S.arac.length} araç · ${S.per.length} çalışan · ${S.hat.length} hat · seviye ${S.seviye}</div></div>
+      <h3>Yapılacaklar</h3>
+      ${on.length ? `<div class="kart">${on.slice(0, 6).map(x => `<div class="ksat" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="kik" style="font-size:18px">${x.ikon}</div><div class="kb kucuk">${x.m}</div><button class="btn ikincil" style="padding:6px 10px;font-size:13px" data-a="${x.a}" data-x="${x.x}">${x.b}</button></div>`).join('')}</div>` : '<p class="kucuk">Şu an acil bir iş yok. Şirket yolunda. ✓</p>'}
+      <h3>Son 7 gün</h3>
+      <div class="kart">${k7.gun ? `<b class="kucuk">Gelir kaynakları</b>${gelirler.map(([k, v]) => cubukSat(glAd[k] || k, v, glTop, '#22c55e')).join('')}
+        <div style="margin-top:12px"><b class="kucuk">En büyük giderler</b>${giderler.map(([k, v]) => cubukSat(gdAd[k] || k, v, gdTop, '#ef4444')).join('')}</div>` : '<p class="kucuk">İlk gün bitince burada gelir ve gider dağılımı görünür.</p>'}</div>
+      <h3>Sözleşmeler</h3>
+      <div class="kart liste">
+        <div class="sat"><span>Kurumsal anlaşma</span><b>${S.anlasma.length - ihaleAnl}/${G.maxAnlasma(S)}</b></div>
+        <div class="sat"><span>İhale sözleşmesi</span><b>${ihaleAnl}</b></div>
+        <div class="sat"><span>Araç kiralama</span><b>${(S.tahsis || []).filter(x => x.aktif).length} aktif · ${S.arac.filter(a => a.yer.t === 'a').length} araç</b></div>
+        <div class="sat"><span>Açık ihale</span><b>${(S.ihale || []).length}</b></div>
+      </div>
+      <h3>Yönetim</h3>
+      <div class="kart liste">
+        ${Object.keys(G.YONETICI).map(r => { const t = G.YONETICI[r]; const v = y[r]; return `<div class="sat"><span>${t.ikon} ${t.ad}</span><b class="${v ? '' : 'kucuk'}">${v ? `${esc(v.ad)} <span class="accc">${yildiz(v.yildiz)}</span>` : S.seviye < t.seviye ? `🔒 Sv ${t.seviye}` : 'Boş'}</b></div>`; }).join('')}
+        <div class="sat"><span>Yönetici maaşları</span><b>${P(yonMaas)}/gün</b></div>
+        <div class="sat"><span>Otomatik verilen karar</span><b>${N(S.ist.otoKarar || 0)}</b></div>
+      </div>
+      <div class="btnler" style="margin-top:6px"><button class="btn ikincil" data-a="yoneticiAc">👔 Yöneticiler</button><button class="btn ikincil" data-a="yatirimAc">🏗️ Yatırımlar ${yatKademe}/${yatMax}</button></div>
+      ${S.insaat ? `<div class="kucuk" style="margin-top:6px">⏳ ${G.YATIRIM[S.insaat.id].ad} ${S.insaat.kademe}. kademe inşaatı · ${sure(G.kalanSure(S, 'insaat'))} kaldı</div>` : ''}
+      ${G.kampanyaAktif(S) ? `<div class="kucuk" style="margin-top:4px">📺 Reklam kampanyası sürüyor · ${Math.max(1, G.kampanyaAktif(S).bitis - S.gun)} gün</div>` : ''}
+      <h3>Pazar sıralaması</h3>
+      <div class="kart liste">${sira.map((x, i) => `<div class="sat"><span>${i + 1}. ${x.ben ? '<b>' + esc(x.ad) + '</b>' : esc(x.ad)}</span><b>${yuzde(x.pay)}</b></div>`).join('')}</div>
+      <div class="btnler" style="margin-top:6px"><button class="btn ikincil" data-a="rakipAc">📊 Rakipler</button><button class="btn ikincil" data-a="prestijAc">🏆 Prestij</button></div>`;
+  }
   function operasyonHTML() {
     const hatAraclari = S.arac.filter(a => a.yer.t === 'h');
     const durumlar = hatAraclari.map(a => ({ a, sd: G.seferDurum(S, a) })).filter(x => x.sd);
@@ -1122,7 +1208,7 @@
     dikkat.sort((x, y) => y.sev - x.sev);
     // Şehir içi yük
     const subeYuk = Object.keys(S.sube).map(il => { const kap = G.subeKapasite(S, il); const is = Math.max(S.sube[il].gunGelen, (S.sube[il].dunGelen || 0) * (S.saat / 24)); return { il, kap, bek: G.subeBekleyen(S, il), oran: kap ? G.subeBekleyen(S, il) / kap : 9 }; }).sort((a, b) => b.oran - a.oran);
-    return `<div class="seg" style="top:-8px"><button data-a="haritaMod" data-x="harita">🗺️ Harita</button><button class="on" data-a="haritaMod" data-x="op">📡 Operasyon</button></div>
+    return `${segHTML('op')}
       <div class="izgara" style="grid-template-columns:repeat(4,1fr);gap:6px">
         <div class="ist" style="text-align:center"><span class="kucuk">Yolda</span><b>${yolda}</b></div>
         <div class="ist" style="text-align:center"><span class="kucuk">Yükleme</span><b>${yukleme}</b></div>
